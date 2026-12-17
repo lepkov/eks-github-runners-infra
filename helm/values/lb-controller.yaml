@@ -1,0 +1,11 @@
+# https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/main/helm/aws-load-balancer-controller/values.yaml
+# clusterName, region and vpcId are injected by lib/helm-stack.ts, and the
+# controller service account is pre-created by the EKS stack (IAM role).
+replicaCount: 1
+enableShield: false
+enableWaf: false
+enableWafv2: false
+serviceAccount:
+  create: false
+  name: 'aws-load-balancer-controller'
+targetgroupbindingMaxConcurrentReconciles: 50

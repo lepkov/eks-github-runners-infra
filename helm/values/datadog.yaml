@@ -1,0 +1,9 @@
+# Datadog chart 3.x groups global agent settings under the `datadog:` key.
+# The API key is read from the pre-created `datadog-secret` Kubernetes secret
+# (key name: `api-key`, see lib/secrets/datadog.ts).
+datadog:
+  site: datadoghq.com
+  apiKeyExistingSecret: 'datadog-secret'
+  logs:
+    enabled: true
+    containerCollectAll: true

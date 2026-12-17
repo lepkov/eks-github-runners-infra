@@ -1,0 +1,21 @@
+node_modules/
+
+# TypeScript build output
+*.js
+!jest.config.js
+*.d.ts
+
+# CDK asset staging / synth output and lookup cache
+.cdk.staging
+cdk.out
+cdk.context.json
+
+# Local environment (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Misc
+coverage/
+*.log
+.DS_Store

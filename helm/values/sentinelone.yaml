@@ -1,0 +1,13 @@
+# SentinelOne agent chart 26.3.1 values.
+# Replace the registry host/path below with your private mirror of the
+# SentinelOne agent images and set matching credentials via the
+# containerRegistry* variables in .env (see lib/secrets/sentinel-one.ts).
+# Use ARM64 image tags for Graviton worker nodes.
+# configuration.cluster.name and secrets.* are injected by lib/helm-stack.ts.
+configuration:
+  repositories:
+    agent: 'your-registry.example.com/s1kubernetes/s1agent'
+    helper: 'your-registry.example.com/s1kubernetes/s1helper'
+  tag:
+    agent: '26.3.1-ga'
+    helper: '26.3.1-ga'

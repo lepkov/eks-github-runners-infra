@@ -1,0 +1,48 @@
+# Example ARC legacy controller runner deployment.
+# Customize YOUR_GITHUB_ORG/YOUR_REPO, the runner image and resource sizing,
+# then apply with: kubectl apply -f examples/arc-runner-deployment.yaml
+# The controller-manager secret (arcSecret in .env) must already exist in the
+# actions-runner-system namespace; see lib/secrets/arc.ts.
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata:
+  name: example-repo-deployment
+  namespace: actions-runner-system
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: regcred
+      image: YOUR_RUNNER_IMAGE:latest
+      imagePullPolicy: IfNotPresent
+      repository: YOUR_GITHUB_ORG/YOUR_REPO
+      labels:
+        - healenium
+      ephemeral: false
+      nodeSelector:
+        node: 'main'
+      resources:
+        limits:
+          cpu: 2
+          memory: 2Gi
+        requests:
+          cpu: 500m
+          memory: 512M
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: HorizontalRunnerAutoscaler
+metadata:
+  name: example-repo-deployment-autoscaler
+  namespace: actions-runner-system
+spec:
+  scaleDownDelaySecondsAfterScaleOut: 300
+  scaleTargetRef:
+    kind: RunnerDeployment
+    name: example-repo-deployment
+  minReplicas: 0
+  maxReplicas: 1
+  metrics:
+    - type: TotalNumberOfQueuedAndInProgressWorkflowRuns
+      repositoryNames:
+        - YOUR_GITHUB_ORG/YOUR_REPO

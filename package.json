@@ -1,0 +1,39 @@
+{
+  "name": "eks-github-runners-infra",
+  "version": "1.0.0",
+  "description": "AWS CDK (TypeScript) infrastructure for Amazon EKS with GitHub Actions self-hosted runners (ARC), Healenium and Selenium Grid",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lepkov/eks-github-runners-infra.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "jest",
+    "cdk": "cdk",
+    "synth": "cdk synth"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.20.8",
+    "aws-cdk": "^2.1151.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@aws-cdk/lambda-layer-kubectl-v37": "^2.0.0",
+    "aws-cdk-lib": "^2.279.0",
+    "cdk-rds-sql": "^9.3.4",
+    "constructs": "^10.8.1",
+    "dotenv": "^17.4.2",
+    "eks-nodegroup-asg-tags-cdk": "^1.3.0",
+    "js-yaml": "^4.3.3"
+  }
+}

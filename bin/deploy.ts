@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+import { App } from 'aws-cdk-lib';
+import { BastionHostStack } from '../lib/bastion-host-stack';
+import { DatabaseStack } from '../lib/database-stack';
+import { EksStack } from '../lib/eks-stack';
+import { HelmsStack } from '../lib/helm-stack';
+import { ManifestsStack } from '../lib/manifests-stack';
+import { NetworkStack } from '../lib/network-stack';
+import { NodeGroupStack } from '../lib/node-group-stack';
+import { S3BucketsStack } from '../lib/s3-stack';
+import { Tags, RemovalPolicy, Aspects, IAspect } from 'aws-cdk-lib';
+import { LogGroup } from 'aws-cdk-lib/aws-logs';
+import { IConstruct } from 'constructs';
+import { loadEnvironmentConfig } from '../lib/helpers';
+
+// Load and validate environment configuration
+const envConfig = loadEnvironmentConfig();
+
+// Environment object for stack props
+const env = { account: envConfig.awsAccount, region: envConfig.awsRegion };
+
+// Initialize CDK App
+const app = new App();
+
+// Deploy EKS Cluster Stack (imports the existing VPC via context lookup)
+const eksStack = new EksStack(app, 'EKS', {
+  env,
+});
+
+// Deploy Bastion Host Stack
+const bastionHostStack = new BastionHostStack(app, 'BastionHost', eksStack.cluster, eksStack.vpc, {
+  env,
+  bastionHostRole: eksStack.bastionHostRole,
+});
+
+// Deploy Aurora PostgreSQL Database Stack
+const databaseStack = new DatabaseStack(app, 'DB', eksStack.vpc, {
+  env,
+  eksSecurityGroup: eksStack.cluster.clusterSecurityGroup,
+  bastionHostSecurityGroup: bastionHostStack.bastionHostSecurityGroup,
+});
+
+// Deploy EKS Node Group Stack
+const nodeGroupStack = new NodeGroupStack(app, 'NodeGroup', eksStack.cluster, eksStack.vpc, {
+  env,
+  nodeGroupRole: eksStack.nodeGroupRole,
+});
+
+// Deploy Network Stack (ALB, Route53)
+const networkStack = new NetworkStack(app, 'Network', eksStack.cluster, eksStack.vpc, {
+  env,
+});
+
+// Deploy Helm Charts Stack
+const helmsStack = new HelmsStack(app, 'HelmDeployments', eksStack.cluster, eksStack.vpc, {
+  env,
+  dbClusterEndpoint: databaseStack.dbClusterEndpoint,
+});
+
+// Deploy S3 Buckets Stack
+const s3BucketsStack = new S3BucketsStack(app, 'S3', eksStack.vpc, {
+  env,
+});
+
+// Deploy Kubernetes Manifests Stack (ARC Repositories)
+const manifestsStack = new ManifestsStack(app, 'Manifests', eksStack.cluster, eksStack.vpc, {
+  env,
+  pgAdminTargetGroupArn: networkStack.pgAdminTargetGroupArn,
+  hlmProxyTargetGroupArn: networkStack.hlmProxyTargetGroupArn,
+  hlmBackendTargetGroupArn: networkStack.hlmBackendTargetGroupArn,
+});
+
+// Aspect to apply RemovalPolicy.DESTROY to all LogGroups across the application
+class LogGroupRemovalPolicyAspect implements IAspect {
+  public visit(node: IConstruct): void {
+    if (node instanceof LogGroup) {
+      node.applyRemovalPolicy(RemovalPolicy.DESTROY);
+    }
+  }
+}
+
+// Apply the LogGroup removal policy aspect to the entire application
+Aspects.of(app).add(new LogGroupRemovalPolicyAspect());
+
+// Apply standard tags to all resources
+Tags.of(app).add('Environment', envConfig.envName);
+Tags.of(app).add('EnvironmentType', envConfig.envType);

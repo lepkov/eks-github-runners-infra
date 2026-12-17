@@ -1,0 +1,72 @@
+# Healenium chart 2.1.9. Image tags below match the upstream chart defaults.
+# Newer Docker Hub images (hlm-backend 4.0.0 / hlm-proxy 2.3.0, Nov 2026) are
+# not yet referenced by the chart; bump them here once upstream ships a chart
+# built for them.
+# The postgresql.endpoint block (address, credentials) is injected by
+# lib/helm-stack.ts from the Aurora cluster endpoint and .env values.
+
+hlmbackend:
+  name: hlm-backend
+  repository: healenium/hlm-backend
+  tag: 3.4.10
+  port: 7878
+  address: http://hlm-backend.healenium.svc:7878
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1024Mi
+    limits:
+      cpu: 1000m
+      memory: 2048Mi
+  environment:
+    key_selector_url: false
+    collect_metrics: true
+    find_elements_auto_healing: false
+    hlm_log_level: info
+
+postgresql:
+  installdep:
+    enable: false
+
+imitator:
+  name: hlm-selector-imitator
+  repository: healenium/hlm-selector-imitator
+  tag: 1.6
+  port: 8000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+hlmproxy:
+  enable: true
+  name: hlm-proxy
+  repository: healenium/hlm-proxy
+  tag: 2.1.9
+  port: 8085
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1024Mi
+    limits:
+      cpu: 1000m
+      memory: 2048Mi
+  environment:
+    selenium_server_url: http://selenium-grid-selenium-hub.selenium.svc:4444
+    healenium_server_url: http://hlm-backend.healenium.svc:7878
+    healenium_service: http://hlm-backend.healenium.svc:7878
+    imitate_service: http://hlm-selector-imitator.healenium.svc:8000
+    hlm_log_level: info
+  healing:
+    healenabled: true
+    recoverytries: 1
+    scorecap: .6
+
+ingress:
+  enable: false
+  usedomainname: false
+  hosts:
+    - healenium.k8s.com

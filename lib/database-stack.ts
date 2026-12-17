@@ -1,0 +1,118 @@
+import { CfnOutput, RemovalPolicy, SecretValue, Duration, Stack, StackProps } from 'aws-cdk-lib';
+import { InstanceClass, InstanceSize, InstanceType, SubnetType, ISecurityGroup, SecurityGroup, Port, IVpc } from 'aws-cdk-lib/aws-ec2';
+import {
+  AuroraPostgresEngineVersion,
+  ClusterInstance,
+  Credentials,
+  DatabaseCluster,
+  DatabaseClusterEngine,
+  SubnetGroup,
+} from 'aws-cdk-lib/aws-rds';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
+import { Provider, Sql } from 'cdk-rds-sql';
+import { Construct } from 'constructs';
+import { loadEnvironmentConfig } from './helpers';
+
+const envConfig = loadEnvironmentConfig();
+
+export interface DatabaseProps extends StackProps {
+  readonly eksSecurityGroup: ISecurityGroup;
+  readonly bastionHostSecurityGroup: ISecurityGroup;
+}
+
+export class DatabaseStack extends Stack {
+  public readonly dbCluster: DatabaseCluster;
+  public readonly securityGroup: SecurityGroup;
+  public readonly dbClusterEndpoint: string;
+
+  constructor(scope: Construct, id: string, vpc: IVpc, props: DatabaseProps) {
+    super(scope, id, props);
+
+    // Create DB subnet group for Aurora PostgreSQL
+    const dbSubnetGroup = new SubnetGroup(this, 'DbSubnetGroup', {
+      description: 'Subnet group for EKS GitHub Runners Aurora Database',
+      vpc,
+      vpcSubnets: {
+        subnetType: SubnetType.PRIVATE_WITH_EGRESS,
+      },
+    });
+
+    // Create Secrets Manager secret for Database credentials
+    const dbClusterCredentialsSecret = new Secret(this, 'HlmDbCredentials', {
+      secretName: 'db-credentials',
+      description: 'Username and Password for the Healenium Database cluster',
+      secretStringValue: SecretValue.unsafePlainText(
+        JSON.stringify({
+          username: envConfig.dbUsername,
+          password: envConfig.dbPassword,
+        })
+      ),
+    });
+
+    const dbClusterCredentials = Credentials.fromSecret(dbClusterCredentialsSecret);
+
+    // Create Aurora PostgreSQL Database cluster
+    this.dbCluster = new DatabaseCluster(this, 'DB', {
+      engine: DatabaseClusterEngine.auroraPostgres({
+        version: AuroraPostgresEngineVersion.VER_18_6,
+      }),
+      vpc: vpc,
+      subnetGroup: dbSubnetGroup,
+      credentials: dbClusterCredentials,
+      defaultDatabaseName: envConfig.dbName,
+      writer: ClusterInstance.provisioned('HlmDbWriter', {
+        publiclyAccessible: false,
+        instanceType: InstanceType.of(InstanceClass.BURSTABLE4_GRAVITON, InstanceSize.MEDIUM),
+        enablePerformanceInsights: true,
+      }),
+      readers: [
+        ClusterInstance.provisioned('HlmDbReader', {
+          publiclyAccessible: false,
+          instanceType: InstanceType.of(InstanceClass.BURSTABLE4_GRAVITON, InstanceSize.MEDIUM),
+          enablePerformanceInsights: true,
+        }),
+      ],
+      cloudwatchLogsRetention: 7,
+      removalPolicy: RemovalPolicy.DESTROY, // Change to RETAIN for production
+      backup: {
+        retention: Duration.days(7),
+      },
+      storageEncrypted: true,
+    });
+
+    // Allow EKS security group to access database on port 5432
+    this.dbCluster.connections.allowFrom(props.eksSecurityGroup, Port.tcp(5432), 'Allow Healenium DB access from EKS');
+
+    // Allow Bastion Host security group to access database on port 5432
+    this.dbCluster.connections.allowFrom(props.bastionHostSecurityGroup, Port.tcp(5432), 'Allow Healenium DB access from Bastion Host');
+
+    // Create SQL provider for executing custom SQL commands
+    const sqlProvider = new Provider(this, 'SqlProvider', {
+      vpc: vpc,
+      vpcSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+      cluster: this.dbCluster,
+      secret: this.dbCluster.secret!,
+    });
+
+    // Create Healenium database schema and set permissions
+    new Sql(this, 'DBSchema', {
+      provider: sqlProvider,
+      statement: `
+        CREATE SCHEMA IF NOT EXISTS healenium AUTHORIZATION ${envConfig.dbUsername};
+        GRANT USAGE ON SCHEMA healenium TO ${envConfig.dbUsername};
+        GRANT CREATE ON SCHEMA healenium TO ${envConfig.dbUsername};
+        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${envConfig.dbUsername};
+        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT USAGE ON SEQUENCES TO ${envConfig.dbUsername};
+      `,
+    });
+
+    // Store database endpoint as public property for use by other stacks
+    this.dbClusterEndpoint = this.dbCluster.clusterEndpoint.hostname;
+
+    // Output database cluster endpoint (non-exported, for reference only)
+    new CfnOutput(this, 'DbClusterEndpoint', {
+      value: this.dbClusterEndpoint,
+      description: 'Database cluster endpoint hostname',
+    });
+  }
+}
