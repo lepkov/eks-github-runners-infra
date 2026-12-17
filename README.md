@@ -187,6 +187,13 @@ bash scripts/delete_healenium.sh
 This destroys all stacks created by this project (including the database).
 The pre-existing VPC and Route53 zone are not managed here and are left intact.
 
+## Roadmap
+
+Planned platform evolution — quality gates, testability refactor, security
+hardening, then GitOps (Argo CD + Image Updater), Kyverno policies, Kubecost
+cost visibility and an Istio mesh on the test data path — is tracked in
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Contributing
 
 Issues and pull requests are welcome. Please run `npm run build`, `npm test`
