@@ -1,0 +1,14 @@
+title = "eks-github-runners-infra gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders and test fixtures only"
+paths = [
+  '''\.gitleaks\.toml$''',
+]
+regexes = [
+  '''(?i)(YOUR_[A-Z_]+|CHANGE_ME|CHANGE_THIS_TO_A_STRONG_PASSWORD|example\.com|vpc-xxxx+)''',
+  '''(?i)(111111111111|123456789012|vpc-0123456789abcdef0|subnet-offline-[a-z0-9-]+)''',
+]

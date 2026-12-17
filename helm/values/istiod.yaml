@@ -1,0 +1,18 @@
+# Istio control plane chart 1.32.2 values.
+# Sidecar data plane only (see docs/ROADMAP.md Phase 6): injection is
+# enabled per-namespace by scripts/bootstrap-argocd.sh, not cluster-wide.
+revision: default
+pilot:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: 1000m
+      memory: 4Gi
+global:
+  meshID: healenium-eks
+  multiCluster:
+    clusterName: aws-eks-1
+  proxy:
+    includeIPRanges: '*'

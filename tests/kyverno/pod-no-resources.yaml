@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-no-resources
+  namespace: selenium
+spec:
+  containers:
+    - name: hub
+      image: selenium/hub:4.55.0-20261212

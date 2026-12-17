@@ -1,0 +1,35 @@
+# Least-privilege service-to-service calls on the test data path.
+# Principals are namespace-scoped until the workload service accounts are
+# inventoried on a live cluster (kubectl get sa -n healenium); tighten the
+# `from` principals to concrete service accounts in the same PR that flips
+# PeerAuthentication to STRICT.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-healenium-internal
+  namespace: healenium
+spec:
+  rules:
+    - from:
+        - namespaces:
+            - healenium
+      to:
+        - operation:
+            ports:
+              - '7878'
+              - '8000'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-runners-to-selenium
+  namespace: selenium
+spec:
+  rules:
+    - from:
+        - namespaces:
+            - actions-runner-system
+      to:
+        - operation:
+            ports:
+              - '4444'

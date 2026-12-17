@@ -1,14 +1,5 @@
 import { Stack, StackProps, CfnOutput } from 'aws-cdk-lib';
-import {
-  Cluster,
-  KubernetesVersion,
-  EndpointAccess,
-  AuthenticationMode,
-  AwsAuth,
-  AccessPolicy,
-  AccessScopeType,
-  AccessEntry,
-} from 'aws-cdk-lib/aws-eks';
+import { Cluster, KubernetesVersion, EndpointAccess, AuthenticationMode, AwsAuth, ClusterLoggingTypes } from 'aws-cdk-lib/aws-eks';
 import { Role } from 'aws-cdk-lib/aws-iam';
 import { KubectlV37Layer } from '@aws-cdk/lambda-layer-kubectl-v37';
 import { Key } from 'aws-cdk-lib/aws-kms';
@@ -20,13 +11,15 @@ import { addArcSecret } from './secrets/arc';
 import { addDatadogSecret } from './secrets/datadog';
 import { addDockerRegistrySecret } from './secrets/docker-hub';
 import { createNodegroupRole, createBastionHostRole } from './iam/roles';
-import { swapKubeCtlReadyBarrier } from './helpers';
+import { EnvironmentConfig, swapKubeCtlReadyBarrier } from './helpers';
 import { createBastionHostPolicy, createAlbServiceAccountPolicy } from './iam/policies';
-import { loadEnvironmentConfig } from './helpers';
 
-const envConfig = loadEnvironmentConfig();
-
-export interface EksStackProps extends StackProps {}
+export interface EksStackProps extends StackProps {
+  readonly config: EnvironmentConfig;
+  /** Pre-imported VPC (tests/CI). When omitted, resolved via context lookup,
+   *  or via dummy attributes when config.offlineSynth is set. */
+  readonly vpc?: IVpc;
+}
 
 export class EksStack extends Stack {
   public readonly cluster: Cluster;
@@ -39,12 +32,23 @@ export class EksStack extends Stack {
   constructor(scope: Construct, id: string, props: EksStackProps) {
     super(scope, id, props);
 
+    const config = props.config;
+
     // Import the pre-existing VPC (lookups must run in Stack scope).
     // Other stacks reuse it via eksStack.vpc.
-    this.vpc = Vpc.fromLookup(this, 'ExistingVpc', {
-      vpcId: envConfig.vpcId,
-      isDefault: false,
-    });
+    this.vpc =
+      props.vpc ??
+      (config.offlineSynth
+        ? Vpc.fromVpcAttributes(this, 'ExistingVpc', {
+            vpcId: config.vpcId,
+            availabilityZones: ['eu-west-1a', 'eu-west-1b'],
+            publicSubnetIds: ['subnet-offlinepuba', 'subnet-offlinepubb'],
+            privateSubnetIds: ['subnet-offlinepriva', 'subnet-offlineprivb'],
+          })
+        : Vpc.fromLookup(this, 'ExistingVpc', {
+            vpcId: config.vpcId,
+            isDefault: false,
+          }));
 
     // KMS Key for EKS Envelope Encryption with automatic key rotation enabled
     const clusterKmsKey = new Key(this, 'EksKmsKey', {
@@ -66,6 +70,9 @@ export class EksStack extends Stack {
       kubectlLayer: new KubectlV37Layer(this, 'KubectlLayer'),
       // Optional
       clusterName: 'eks',
+      // Control-plane logs to CloudWatch (log groups are DESTROY-on-delete via
+      // the aspect in bin/deploy.ts). Closes cdk-nag AwsSolutions-EKS2.
+      clusterLogging: [ClusterLoggingTypes.API, ClusterLoggingTypes.AUDIT, ClusterLoggingTypes.AUTHENTICATOR],
       endpointAccess: EndpointAccess.PRIVATE, // access to cluster from outside
       vpcSubnets: [{ subnetType: SubnetType.PRIVATE_WITH_EGRESS }], // where control node lives
       placeClusterHandlerInVpc: true, // the cluster handler functions will be placed in the private
@@ -92,28 +99,23 @@ export class EksStack extends Stack {
       this,
       this.cluster.clusterName,
       this.node.tryGetContext('eks-addon-kube-proxy-version'),
-      vpcCniAddon
+      vpcCniAddon,
     );
 
     const coreDnsAddon = createCoreDnsAddon(
       this,
       this.cluster.clusterName,
       this.node.tryGetContext('eks-addon-coredns-version'),
-      kubeProxyAddon
+      kubeProxyAddon,
     );
 
-    const metricsServerAddon = createMetricsServerAddon(
-      this,
-      this.cluster.clusterName,
-      this.node.tryGetContext('eks-addon-metrics-server-version'),
-      coreDnsAddon
-    );
+    createMetricsServerAddon(this, this.cluster.clusterName, this.node.tryGetContext('eks-addon-metrics-server-version'), coreDnsAddon);
 
     // Kubernetes secrets for monitoring and security tools
-    addSentinelOneSecret(this, { cluster: this.cluster });
-    addArcSecret(this, { cluster: this.cluster });
-    addDatadogSecret(this, { cluster: this.cluster });
-    addDockerRegistrySecret(this, { cluster: this.cluster });
+    addSentinelOneSecret(this, { cluster: this.cluster, config });
+    addArcSecret(this, { cluster: this.cluster, config });
+    addDatadogSecret(this, { cluster: this.cluster, config });
+    addDockerRegistrySecret(this, { cluster: this.cluster, config });
 
     // BastionHost role to administer EKS
     this.awsAuth.addMastersRole(this.bastionHostRole, `${this.bastionHostRole.roleArn}/{{SessionName}}`);

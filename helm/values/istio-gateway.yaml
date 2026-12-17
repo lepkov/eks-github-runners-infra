@@ -1,0 +1,21 @@
+# Istio gateway chart 1.32.2 values.
+# ClusterIP on purpose: the ALB remains the edge (TargetGroupBindings point
+# at workload Services). Routing the ALB through this gateway is a separate
+# change with its own drill - see docs/ROADMAP.md Phase 6.
+name: istio-ingressgateway
+service:
+  type: ClusterIP
+  ports:
+    - name: http2
+      port: 80
+      targetPort: 8080
+    - name: https
+      port: 443
+      targetPort: 8443
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 1Gi

@@ -1,0 +1,24 @@
+# Backend pool/outlier guardrails. ISTIO_MUTUAL requires the STRICT (or
+# PERMISSIVE with cert-presenting) sidecars on both ends - do not flip this
+# destination to STRICT before the PeerAuthentication audit cycle passes.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: hlm-backend
+  namespace: healenium
+spec:
+  host: hlm-backend.healenium.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    connectionPool:
+      tcp:
+        maxConnections: 10
+      http:
+        maxPendingRequests: 20
+        maxRetries: 3
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s

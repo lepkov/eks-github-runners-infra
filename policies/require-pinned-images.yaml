@@ -1,0 +1,54 @@
+# Audit first: deny untagged/:latest images in platform namespaces.
+# Flip validationFailureAction to Enforce after a clean audit cycle.
+# NOTE: legacy kyverno.io/v1 policy API (executed by Kyverno <= v1.19; the
+# chart is pinned to 3.9.2 in lib/versions.ts for this reason - v1.20
+# removed legacy execution, CEL migration is tracked in docs/ROADMAP.md).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-pinned-images
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: require-tag-or-digest
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      validate:
+        message: 'Every container image must carry an explicit tag or digest (no implicit :latest).'
+        anyPattern:
+          - spec:
+              containers:
+                - image: '*:*'
+          - spec:
+              containers:
+                - image: '*@*'
+    - name: deny-latest-tag
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      validate:
+        foreach:
+          - list: request.object.spec.containers
+            deny:
+              conditions:
+                any:
+                  - key: '{{ element.image }}'
+                    operator: AnyIn
+                    value:
+                      - '*:latest'

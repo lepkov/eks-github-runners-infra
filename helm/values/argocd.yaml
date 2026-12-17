@@ -1,0 +1,21 @@
+# Argo CD chart 10.20.12 (app v3.6.6) values.
+# Server is ClusterIP-only by default: reach the UI through the bastion
+# (kubectl port-forward) until an auth-backed ALB route exists (see
+# docs/gitops.md). Workloads are synced from gitops/ by the root
+# Application installed via scripts/bootstrap-argocd.sh.
+server:
+  service:
+    type: ClusterIP
+configs:
+  params:
+    application.instanceLabelKey: argocd.argoproj.io/instance
+    server.enable.auth: 'false'
+controller:
+  metrics:
+    enabled: true
+repoServer:
+  metrics:
+    enabled: true
+applicationSet:
+  metrics:
+    enabled: true

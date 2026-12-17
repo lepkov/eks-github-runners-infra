@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare offline .env for synth smoke
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e 's/^awsAccount=.*/awsAccount=111111111111/' \
+            -e 's/^awsRegion=.*/awsRegion=eu-west-1/' \
+            -e 's/^vpcId=.*/vpcId=vpc-0123456789abcdef0/' \
+            .env
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Version consistency (lib/versions.ts vs README)
+        run: node scripts/check-versions.mjs
+
+      - name: Helm smoke (lint + template all pinned charts)
+        run: bash scripts/helm-smoke.sh
+
+      - name: Kyverno policy tests
+        run: |
+          curl -fsSL -o /tmp/kyverno.tar.gz \
+            https://github.com/kyverno/kyverno/releases/download/v1.19.2/kyverno-cli_v1.19.2_linux_x86_64.tar.gz
+          tar -xzf /tmp/kyverno.tar.gz -C /tmp kyverno
+          /tmp/kyverno test tests/kyverno
+
+      - name: CDK synth (offline, no AWS credentials)
+        env:
+          offlineSynth: 'true'
+        run: npx cdk synth --all --quiet

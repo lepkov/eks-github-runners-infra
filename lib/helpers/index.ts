@@ -2,15 +2,13 @@ import { Cluster } from 'aws-cdk-lib/aws-eks';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { CfnResource } from 'aws-cdk-lib';
 import { config } from 'dotenv';
+import { EKS_KUBERNETES_VERSION } from '../versions';
 
 config(); // Load environment variables
 
-/** Kubernetes minor version deployed by this project. Keep the EKS cluster
- *  version, the kubectl lambda layer package and the EKS-optimized AMI
- *  SSM path in sync with this value. */
-export const EKS_KUBERNETES_VERSION = '1.37';
+export { EKS_KUBERNETES_VERSION };
 
-/* Environment configuration interface */
+/** Environment configuration, loaded once in bin/deploy.ts and passed to stacks. */
 export interface EnvironmentConfig {
   readonly awsAccount: string;
   readonly awsRegion: string;
@@ -33,7 +31,31 @@ export interface EnvironmentConfig {
   readonly containerRegistryHost?: string;
   readonly containerRegistryUsername?: string;
   readonly containerRegistryPassword?: string;
+  /** Optional pre-existing Secrets Manager ARN with username/password JSON fields.
+   *  When set, the database stack imports it instead of rendering dbPassword
+   *  into the synthesized template. */
+  readonly dbCredentialsSecretArn?: string;
+  /** Optional ACM certificate ARN. When set, Network creates an HTTPS :443 listener. */
+  readonly httpsCertificateArn?: string;
+  /** Deploy Argo CD + Image Updater and let GitOps own workload releases.
+   *  When false (default), CDK deploys the workload Helm charts directly. */
+  readonly gitopsEnabled: boolean;
+  /** Deploy the Kyverno policy engine control plane. */
+  readonly kyvernoEnabled: boolean;
+  /** Deploy Kubecost cost visibility. */
+  readonly kubecostEnabled: boolean;
+  /** Deploy the Istio control plane (istiod + gateway charts). */
+  readonly istioEnabled: boolean;
+  /** Attach cdk-nag AwsSolutionsChecks during synth (CI security job). */
+  readonly cdkNagEnabled: boolean;
+  /** CI-only: replace VPC/Route53 context lookups with dummy attributes so
+   *  `cdk synth` runs offline without AWS credentials. Never enable against
+   *  a real account expecting a deployable template. */
+  readonly offlineSynth: boolean;
 }
+
+/** Alias kept short for stack props. */
+export type AppConfig = EnvironmentConfig;
 
 /* Gets an environment variable, with optional default value */
 function getEnv(key: string, defaultValue?: string): string {
@@ -47,7 +69,12 @@ function getEnv(key: string, defaultValue?: string): string {
   return value;
 }
 
-/* Loads environment configuration */
+function getBoolFlag(key: string): boolean {
+  const value = process.env[key];
+  return value !== undefined && ['true', '1', 'yes'].includes(value.trim().toLowerCase());
+}
+
+/* Loads and validates environment configuration */
 export function loadEnvironmentConfig(): EnvironmentConfig {
   return {
     awsAccount: getEnv('awsAccount'),
@@ -70,6 +97,14 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     containerRegistryHost: process.env['containerRegistryHost'],
     containerRegistryUsername: process.env['containerRegistryUsername'],
     containerRegistryPassword: process.env['containerRegistryPassword'],
+    dbCredentialsSecretArn: process.env['dbCredentialsSecretArn'] || undefined,
+    httpsCertificateArn: process.env['httpsCertificateArn'] || undefined,
+    gitopsEnabled: getBoolFlag('gitopsEnabled'),
+    kyvernoEnabled: getBoolFlag('kyvernoEnabled'),
+    kubecostEnabled: getBoolFlag('kubecostEnabled'),
+    istioEnabled: getBoolFlag('istioEnabled'),
+    cdkNagEnabled: getBoolFlag('cdkNagEnabled'),
+    offlineSynth: getBoolFlag('offlineSynth'),
   };
 }
 

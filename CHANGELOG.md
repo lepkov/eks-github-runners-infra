@@ -3,6 +3,35 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Quality gates: ESLint (flat) + Prettier + EditorConfig, GitHub Actions CI
+  (lint/format/typecheck/tests, Helm smoke for all pinned charts, Kyverno
+  policy tests, offline CDK synth) and a weekly security workflow
+  (gitleaks, `npm audit`, report-only cdk-nag/Checkov). `AGENTS.md` encodes
+  the repo rules for coding agents.
+- Optional platform components behind `.env` flags (default off):
+  Argo CD 10.20.12 + Image Updater 1.5.3 GitOps delivery (`gitops/`,
+  `scripts/bootstrap-argocd.sh`), Kyverno 3.9.2 policies with
+  default-deny NetworkPolicies (`policies/`, CEL migration tracked before
+  any bump past 3.9.x), Kubecost 2.9.7 cost visibility
+  (`docs/cost-management.md`), Istio 1.32.2 control plane with mesh config
+  for the Healenium/Selenium data path (`manifests/istio/`).
+- Post-deploy `scripts/smoke-test.sh` and read-only `scripts/status.sh`.
+
+### Changed
+
+- Config is loaded once in `bin/deploy.ts` and injected into stacks;
+  VPC/Route53 resolution is injectable for tests and offline synth
+  (`offlineSynth=true`, CI-only). All chart/Kubernetes versions centralized
+  in `lib/versions.ts` (guarded by `scripts/check-versions.mjs`).
+- Worker-node IAM scoped down (ECR read-only, action-scoped autoscaler
+  policy, screenshots-bucket-only S3); EKS control-plane logging enabled;
+  optional ACM HTTPS listener (`httpsCertificateArn`) and imported DB
+  credentials secret (`dbCredentialsSecretArn`).
+
 ## [1.0.0] - 2026-12-17
 
 Initial public release: a sanitized, modernized version of an internal

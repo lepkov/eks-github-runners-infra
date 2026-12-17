@@ -1,0 +1,57 @@
+# Audit first: CPU/memory requests and limits are mandatory so Kubecost
+# allocations and node capacity planning have real inputs.
+# Legacy kyverno.io/v1 API - see note in require-pinned-images.yaml.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-resources
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: require-container-resources
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      validate:
+        message: 'containers must set resources.requests/limits cpu+memory.'
+        foreach:
+          - list: request.object.spec.containers
+            pattern:
+              resources:
+                requests:
+                  cpu: '*'
+                  memory: '*'
+                limits:
+                  cpu: '*'
+                  memory: '*'
+    - name: require-init-container-resources
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      validate:
+        message: 'initContainers must set resources.requests/limits cpu+memory.'
+        foreach:
+          - list: request.object.spec.initContainers
+            pattern:
+              resources:
+                requests:
+                  cpu: '*'
+                  memory: '*'
+                limits:
+                  cpu: '*'
+                  memory: '*'

@@ -1,0 +1,27 @@
+# Kyverno policies (policies/) synced by Argo CD.
+# Precondition: kyvernoEnabled=true so the Kyverno CRDs exist. If Kyverno is
+# disabled, remove this Application - policies without the engine are inert
+# unknown kinds and would mark the app Degraded.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: policy
+  annotations:
+    argocd.argoproj.io/sync-wave: '10'
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+    targetRevision: main
+    path: policies
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true

@@ -1,0 +1,28 @@
+# Timeouts sized for healing calls (tune from observed p95 after first
+# deploy). Retries are restricted to GET requests - healing POSTs are never
+# retried blindly.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: hlm-backend
+  namespace: healenium
+spec:
+  hosts:
+    - hlm-backend.healenium.svc.cluster.local
+  http:
+    - match:
+        - method:
+            exact: GET
+      route:
+        - destination:
+            host: hlm-backend.healenium.svc.cluster.local
+      timeout: 120s
+      retries:
+        attempts: 2
+        perTryTimeout: 60s
+        retriableStatusCodes:
+          - 503
+    - route:
+        - destination:
+            host: hlm-backend.healenium.svc.cluster.local
+      timeout: 120s

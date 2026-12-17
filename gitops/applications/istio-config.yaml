@@ -1,0 +1,27 @@
+# Istio configuration CRs (manifests/istio/) synced by Argo CD.
+# Precondition: istioEnabled=true so istiod and its CRDs exist. Start with
+# PeerAuthentication in PERMISSIVE mode - see docs/ROADMAP.md Phase 6 before
+# switching the shipped STRICT manifests to enforcement.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istio-config
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: service-mesh
+  annotations:
+    argocd.argoproj.io/sync-wave: '35'
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+    targetRevision: main
+    path: manifests/istio
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true

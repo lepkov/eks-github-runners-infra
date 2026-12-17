@@ -1,0 +1,41 @@
+# Run in CI: kyverno test tests/kyverno
+# Format: cli.kyverno.io/v1alpha1 (verified with Kyverno CLI v1.19.2). Resource identifiers
+# are `namespace/name` (or bare name when namespace is not asserted).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-policies
+policies:
+  - ../../policies/require-pinned-images.yaml
+  - ../../policies/require-resources.yaml
+  - ../../policies/restrict-workload-security.yaml
+resources:
+  - pod-good.yaml
+  - pod-latest.yaml
+  - pod-no-resources.yaml
+  - pod-privileged.yaml
+results:
+  - policy: require-pinned-images
+    rule: require-tag-or-digest
+    resources:
+      - healenium/pod-good
+    kind: Pod
+    result: pass
+  - policy: require-pinned-images
+    rule: deny-latest-tag
+    resources:
+      - healenium/pod-latest
+    kind: Pod
+    result: fail
+  - policy: require-resources
+    rule: require-container-resources
+    resources:
+      - selenium/pod-no-resources
+    kind: Pod
+    result: fail
+  - policy: restrict-workload-security
+    rule: deny-privileged-containers
+    resources:
+      - pgadmin/pod-privileged
+    kind: Pod
+    result: fail

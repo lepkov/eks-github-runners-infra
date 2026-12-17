@@ -131,7 +131,11 @@ drift drill self-heals.
 
 ## Phase 4 — Kyverno policies that run the cluster rules (1 day)
 
-Snapshot to pin: `kyverno` chart 3.10.0 (app v1.20.0).
+Snapshot to pin: `kyverno` chart 3.9.2 (app v1.19.2) — deliberately below
+3.10/v1.20, which removed execution of legacy `kyverno.io/v1` policies.
+Migrating these policies to CEL (`policies.kyverno.io` ValidatingPolicy /
+MutatingPolicy) is the prerequisite for bumping past 3.9.x; do not bump
+the pin without that migration and a green `kyverno test`.
 
 ### How it is actually used
 
@@ -148,9 +152,11 @@ Policies live in git (`policies/`), are synced by Argo CD, and start in
 4. `restrict-workload-security` — deny privileged pods, `hostPath`,
    `hostNetwork`/`hostPID` outside an explicit `kube-system`/operator
    allowlist; warn on missing `readOnlyRootFilesystem` in audit phase.
-5. `generate-default-networkpolicy` — default-deny in app namespaces plus
-   curated allows (proxy→backend:7878, runners→Selenium hub:4444,
-   pgAdmin→Aurora:5432, DNS egress) maintained in `gitops/network-policies/`.
+5. Shipped default-deny NetworkPolicies (`policies/default-deny-networkpolicies.yaml`,
+   DNS egress only) plus curated allows (proxy→backend:7878,
+   runners→Selenium hub:4444, pgAdmin→Aurora:5432) in `policies/allow-*.yaml`.
+   (Kyverno v1.20 removed legacy generating policies, so defaults ship as
+   manifests; validate/mutate policies above use CEL expressions.)
 
 ### Gates and signals
 

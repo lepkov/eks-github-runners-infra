@@ -1,0 +1,35 @@
+# pgAdmin Application (sync wave 30: database must exist before the UI).
+# Credentials and DB host arrive via the generated, git-ignored overlay
+# helm/values/pgadmin.local.yaml (bootstrap script).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pgadmin
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: workload
+  annotations:
+    argocd.argoproj.io/sync-wave: '30'
+spec:
+  project: default
+  source:
+    repoURL: https://helm.runix.net
+    chart: pgadmin4
+    targetRevision: '1.72.0'
+    helm:
+      valueFiles:
+        - $values/helm/values/pgadmin.yaml
+        - $values/helm/values/pgadmin.local.yaml
+  sources:
+    - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pgadmin
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

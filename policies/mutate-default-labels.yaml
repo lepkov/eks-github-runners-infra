@@ -1,0 +1,52 @@
+# Mutating defaults are the label contract consumed by Kubecost allocations
+# and Istio authorization. environment must match envName in .env - change
+# it here (single place) when deploying a differently named environment.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: mutate-default-labels
+spec:
+  background: false
+  rules:
+    - name: label-pods
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              environment: production
+              owner: platform
+              cost-center: qa-automation
+              managed-by: argocd
+    - name: label-controller-templates
+      match:
+        any:
+          - resources:
+              kinds:
+                - Deployment
+                - StatefulSet
+                - DaemonSet
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+                - actions-runner-system
+      mutate:
+        patchStrategicMerge:
+          spec:
+            template:
+              metadata:
+                labels:
+                  environment: production
+                  owner: platform
+                  cost-center: qa-automation
+                  managed-by: argocd

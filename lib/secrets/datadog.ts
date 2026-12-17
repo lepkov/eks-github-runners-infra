@@ -1,19 +1,18 @@
 import { Cluster, KubernetesManifest } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
-import { loadEnvironmentConfig } from '../helpers';
-
-const envConfig = loadEnvironmentConfig();
+import { EnvironmentConfig } from '../helpers';
 
 export interface DatadogSecretProps {
   cluster: Cluster;
+  config: EnvironmentConfig;
 }
 
 export function addDatadogSecret(scope: Construct, props: DatadogSecretProps) {
-  const { cluster } = props;
+  const { cluster, config } = props;
 
   // Datadog is optional: skip the secret manifest when no API key is configured.
   // The pinned Datadog Helm chart expects the key name `api-key` in this secret.
-  if (!envConfig.datadogSecret) {
+  if (!config.datadogSecret) {
     return;
   }
 
@@ -26,7 +25,7 @@ export function addDatadogSecret(scope: Construct, props: DatadogSecretProps) {
     },
     type: 'Opaque',
     stringData: {
-      'api-key': envConfig.datadogSecret,
+      'api-key': config.datadogSecret,
     },
   };
 

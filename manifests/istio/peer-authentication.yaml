@@ -1,0 +1,21 @@
+# Ships in PERMISSIVE mode on purpose: sidecars present certificates from
+# day one (mTLS opportunistic), plaintext still works during the audit
+# cycle. Flip both policies to STRICT after the smoke test passes in
+# PERMISSIVE - see docs/ROADMAP.md Phase 6. One git change per namespace.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: healenium
+spec:
+  mtls:
+    mode: PERMISSIVE
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: selenium
+spec:
+  mtls:
+    mode: PERMISSIVE

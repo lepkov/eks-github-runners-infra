@@ -1,0 +1,37 @@
+# Kubecost chart 2.9.7 values.
+# Bundled Prometheus (7d retention) feeds in-cluster allocations immediately;
+# AWS CUR billing integration is configured out-of-band per
+# docs/cost-management.md - only the secret *name* is referenced here.
+global:
+  # User-defined cluster identifier used by Kubecost allocations/CUR joins.
+  # Change per account; never reuse across clusters you bill separately.
+  clusterId: 'eks-github-runners'
+  # Kubecost 2.9 persists its ETL store in object storage (federated store).
+  # The referenced secret is created out-of-band (see docs/cost-management.md)
+  # and holds the S3 federated-storage config under key `config`.
+  federatedStorage:
+    existingSecret: 'kubecost-federated-store'
+service:
+  type: ClusterIP
+kubecost:
+  kubecostToken: ''
+  # Placeholder secret mounted by the operator create-secret step in
+  # docs/cost-management.md; empty by default = cluster-cost mode only.
+  awsSecretName: ''
+prometheus:
+  enabled: true
+  server:
+    global:
+      external_labels:
+        # Must match global.clusterId above (chart enforces equality).
+        cluster_id: 'eks-github-runners'
+    retention: 7d
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        cpu: 1000m
+        memory: 4Gi
+prometheusNodeExporter:
+  enabled: true

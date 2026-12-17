@@ -1,0 +1,70 @@
+name: Security
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact --no-banner
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Production dependency audit (fail on vulns)
+        run: npm audit --omit=dev
+
+  iac-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Prepare offline .env
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e 's/^awsAccount=.*/awsAccount=111111111111/' \
+            -e 's/^awsRegion=.*/awsRegion=eu-west-1/' \
+            -e 's/^vpcId=.*/vpcId=vpc-0123456789abcdef0/' \
+            .env
+      - name: Synth with cdk-nag (report gate)
+        env:
+          offlineSynth: 'true'
+          cdkNagEnabled: 'true'
+        continue-on-error: true
+        run: npx cdk synth --all --quiet 2>&1 | tee cdk-nag-synth.log
+      - name: Checkov on synthesized CloudFormation
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/repo" bridgecrew/checkov:latest \
+            --directory /repo/cdk.out --framework cloudformation \
+            --output cli 2>&1 | tee checkov.log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            cdk-nag-synth.log
+            checkov.log
+          if-no-files-found: ignore

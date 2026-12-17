@@ -1,0 +1,45 @@
+# Kyverno chart 3.9.2 (app v1.19.2) values. Pinned below 3.10: v1.20 removed
+# execution of legacy kyverno.io/v1 policies (see policies/ headers).
+# Policy CRs themselves live in policies/ and are synced by Argo CD
+# (gitops/applications/kyverno-policies.yaml) once kyvernoEnabled=true.
+# Start every policy in Audit mode; flip to Enforce per docs/ROADMAP.md.
+installCRDs: true
+global:
+  image:
+    pullPolicy: IfNotPresent
+admissionController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+backgroundController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+cleanupController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+reportsController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi

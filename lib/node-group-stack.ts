@@ -14,9 +14,7 @@ import { Cluster, Nodegroup } from 'aws-cdk-lib/aws-eks';
 import { Role, ManagedPolicy } from 'aws-cdk-lib/aws-iam';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
-import { EKS_KUBERNETES_VERSION, loadEnvironmentConfig } from './helpers';
-
-const envConfig = loadEnvironmentConfig();
+import { EKS_KUBERNETES_VERSION } from './versions';
 
 interface NodeGroupProps extends StackProps {
   readonly nodeGroupRole: Role;
@@ -33,7 +31,7 @@ export class NodeGroupStack extends Stack {
       "sed -e 's/net.ipv4.ip_forward *= *0/net.ipv4.ip_forward = 1/g' -i /etc/sysctl.conf", // Enable IP forwarding for CoreDNS
       '/sbin/sysctl -p',
       `/etc/eks/bootstrap.sh ${cluster.clusterName}`,
-      'sudo dnf install -y htop'
+      'sudo dnf install -y htop',
     );
     const multipartUserData = new MultipartUserData();
     multipartUserData.addPart(MultipartBody.fromUserData(userData));
@@ -75,15 +73,11 @@ export class NodeGroupStack extends Stack {
         tagSpecifications: [
           {
             resourceType: 'instance',
-            tags: [
-              { key: 'Name', value: `${cluster.clusterName}-worker-node` },
-            ],
+            tags: [{ key: 'Name', value: `${cluster.clusterName}-worker-node` }],
           },
           {
             resourceType: 'volume',
-            tags: [
-              { key: 'Name', value: `${cluster.clusterName}-worker-node` },
-            ],
+            tags: [{ key: 'Name', value: `${cluster.clusterName}-worker-node` }],
           },
         ],
       },
@@ -106,7 +100,7 @@ export class NodeGroupStack extends Stack {
       },
       instanceTypes: [InstanceType.of(InstanceClass.R8G, InstanceSize.XLARGE2)],
       tags: {
-        'Name': `${cluster.clusterName}-worker-node`,
+        Name: `${cluster.clusterName}-worker-node`,
         'k8s.io/cluster-autoscaler/enabled': 'true',
         // Must match clusterName in lib/eks-stack.ts ('eks'). ASG tag keys
         // cannot contain cross-stack tokens, so this stays a literal.

@@ -1,0 +1,39 @@
+# Curated allows on top of the shipped default-deny (default-deny-networkpolicies.yaml):
+# ARC runner pods -> Selenium hub :4444, and Selenium nodes -> Healenium
+# proxy is covered by allow-healenium-internal (same-namespace is not this
+# direction; runners reach the hub, the hub does not call back).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runners-to-selenium
+  namespace: selenium
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: actions-runner-system
+      ports:
+        - protocol: TCP
+          port: 4444
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runners-egress-selenium
+  namespace: actions-runner-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: selenium
+      ports:
+        - protocol: TCP
+          port: 4444

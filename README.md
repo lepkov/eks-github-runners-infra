@@ -34,16 +34,17 @@ flowchart TB
 
 ## What's deployed
 
-| Stack | Contents |
-|---|---|
-| `EKS` | EKS 1.37 cluster (private endpoint, KMS secrets encryption), aws-auth/access entries, VPC CNI / kube-proxy / CoreDNS / metrics-server add-ons, IAM roles for bastion & nodes, Load Balancer Controller service account, Kubernetes secrets for integrations |
-| `BastionHost` | Single-instance ASG (AL2023 ARM64) with kubectl/AWS CLI/Helm/psql preinstalled; access via SSM Session Manager only |
-| `DB` | Aurora PostgreSQL 18.6 cluster (Graviton, Performance Insights, encrypted, 7-day backups) + `healenium` schema bootstrap |
-| `NodeGroup` | Self-managed node group via launch template (EKS-optimized AL2023 ARM64 AMI from the AWS SSM public parameter), 1-4 nodes, Cluster Autoscaler ASG tags |
-| `Network` | Internet-facing ALB, target groups for pgAdmin / Healenium proxy / backend, host-header listener rules (`pgadmin.`, `hlm-proxy.`, `hlm.` subdomains of your zone), Route53 records |
-| `HelmDeployments` | Pinned Helm releases: Cluster Autoscaler 9.61.0, cert-manager v1.21.3, AWS Load Balancer Controller 3.8.0, Datadog 3.286.1, ARC 0.23.7, Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0, SentinelOne agent 26.3.1 |
-| `S3` | Private, SSL-enforced bucket for screenshots |
-| `Manifests` | `TargetGroupBinding` manifests wiring EKS Services to the ALB target groups |
+| Stack                                                                                                                   | Contents                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EKS`                                                                                                                   | EKS 1.37 cluster (private endpoint, KMS secrets encryption), aws-auth/access entries, VPC CNI / kube-proxy / CoreDNS / metrics-server add-ons, IAM roles for bastion & nodes, Load Balancer Controller service account, Kubernetes secrets for integrations |
+| `BastionHost`                                                                                                           | Single-instance ASG (AL2023 ARM64) with kubectl/AWS CLI/Helm/psql preinstalled; access via SSM Session Manager only                                                                                                                                         |
+| `DB`                                                                                                                    | Aurora PostgreSQL 18.6 cluster (Graviton, Performance Insights, encrypted, 7-day backups) + `healenium` schema bootstrap                                                                                                                                    |
+| `NodeGroup`                                                                                                             | Self-managed node group via launch template (EKS-optimized AL2023 ARM64 AMI from the AWS SSM public parameter), 1-4 nodes, Cluster Autoscaler ASG tags                                                                                                      |
+| `Network`                                                                                                               | Internet-facing ALB, target groups for pgAdmin / Healenium proxy / backend, host-header listener rules (`pgadmin.`, `hlm-proxy.`, `hlm.` subdomains of your zone), Route53 records                                                                          |
+| `HelmDeployments`                                                                                                       | Pinned Helm releases: Cluster Autoscaler 9.61.0, cert-manager v1.21.3, AWS Load Balancer Controller 3.8.0, Datadog 3.286.1, ARC 0.23.7, Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0, SentinelOne agent 26.3.1                                     |
+| Optional platform components (`gitopsEnabled` / `kyvernoEnabled` / `kubecostEnabled` / `istioEnabled`, all default off) | Argo CD 10.20.12 + Image Updater 1.5.3 (GitOps delivery, see `docs/gitops.md`), Kyverno 3.9.2 policies in `policies/`, Kubecost 2.9.7 (see `docs/cost-management.md`), Istio istiod/gateway 1.32.2 with mesh config in `manifests/istio/`                   |
+| `S3`                                                                                                                    | Private, SSL-enforced bucket for screenshots                                                                                                                                                                                                                |
+| `Manifests`                                                                                                             | `TargetGroupBinding` manifests wiring EKS Services to the ALB target groups                                                                                                                                                                                 |
 
 Healenium images are pinned to the upstream chart defaults
 (`hlm-backend 3.4.10`, `hlm-proxy 2.1.9`, `hlm-selector-imitator 1.6`).
@@ -105,19 +106,19 @@ Individual stacks can be deployed separately, e.g. `npx cdk deploy EKS`,
 All settings are read from `.env` (see `.env.example` for the template).
 Required keys fail fast at synth time when missing.
 
-| Variable | Required | Description |
-|---|---|---|
-| `awsAccount`, `awsRegion` | yes | Target AWS account and region |
-| `vpcId` | yes | Existing VPC with public + private subnets |
-| `envName`, `envType` | `envName` yes | Tagging (`Environment` / `EnvironmentType`) |
-| `dbName`, `dbUsername`, `dbPassword`, `dbPort` | yes (port defaults to 5432) | Aurora PostgreSQL database |
-| `pgAdminUsername` | yes | pgAdmin login e-mail |
-| `route53zoneUrl` | yes | Private hosted zone domain |
-| `arcSecret` | no | GitHub token for ARC (`controller-manager` secret). Runner deployments are skipped when unset |
-| `datadogSecret` | no | Datadog API key (enables the `datadog-secret` Kubernetes secret) |
-| `sentinelOneSecret` | no | SentinelOne site key (empty = agent offline mode) |
-| `dockerUsername` / `dockerPassword` / `dockerEmail` | no | Docker Hub pull secret (`regcred`) for runner images |
-| `containerRegistryHost` / `containerRegistryUsername` / `containerRegistryPassword` | no | Private registry mirror for vendor agent images (SentinelOne pull secret) |
+| Variable                                                                            | Required                    | Description                                                                                   |
+| ----------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| `awsAccount`, `awsRegion`                                                           | yes                         | Target AWS account and region                                                                 |
+| `vpcId`                                                                             | yes                         | Existing VPC with public + private subnets                                                    |
+| `envName`, `envType`                                                                | `envName` yes               | Tagging (`Environment` / `EnvironmentType`)                                                   |
+| `dbName`, `dbUsername`, `dbPassword`, `dbPort`                                      | yes (port defaults to 5432) | Aurora PostgreSQL database                                                                    |
+| `pgAdminUsername`                                                                   | yes                         | pgAdmin login e-mail                                                                          |
+| `route53zoneUrl`                                                                    | yes                         | Private hosted zone domain                                                                    |
+| `arcSecret`                                                                         | no                          | GitHub token for ARC (`controller-manager` secret). Runner deployments are skipped when unset |
+| `datadogSecret`                                                                     | no                          | Datadog API key (enables the `datadog-secret` Kubernetes secret)                              |
+| `sentinelOneSecret`                                                                 | no                          | SentinelOne site key (empty = agent offline mode)                                             |
+| `dockerUsername` / `dockerPassword` / `dockerEmail`                                 | no                          | Docker Hub pull secret (`regcred`) for runner images                                          |
+| `containerRegistryHost` / `containerRegistryUsername` / `containerRegistryPassword` | no                          | Private registry mirror for vendor agent images (SentinelOne pull secret)                     |
 
 ## Customization
 

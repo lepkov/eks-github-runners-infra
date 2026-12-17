@@ -1,18 +1,17 @@
 import { Cluster, KubernetesManifest } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
-import { loadEnvironmentConfig } from '../helpers';
-
-const envConfig = loadEnvironmentConfig();
+import { EnvironmentConfig } from '../helpers';
 
 export interface DockerSecretProps {
   cluster: Cluster;
+  config: EnvironmentConfig;
 }
 
 export function addDockerRegistrySecret(scope: Construct, props: DockerSecretProps) {
-  const { cluster } = props;
+  const { cluster, config } = props;
 
   // Docker Hub credentials are optional: skip the pull secret when not configured.
-  if (!envConfig.dockerUsername || !envConfig.dockerPassword) {
+  if (!config.dockerUsername || !config.dockerPassword) {
     return;
   }
 
@@ -29,13 +28,13 @@ export function addDockerRegistrySecret(scope: Construct, props: DockerSecretPro
         JSON.stringify({
           auths: {
             'https://index.docker.io/v1/': {
-              username: envConfig.dockerUsername,
-              password: envConfig.dockerPassword,
-              email: envConfig.dockerEmail ?? '',
-              auth: Buffer.from(`${envConfig.dockerUsername}:${envConfig.dockerPassword}`).toString('base64'),
+              username: config.dockerUsername,
+              password: config.dockerPassword,
+              email: config.dockerEmail ?? '',
+              auth: Buffer.from(`${config.dockerUsername}:${config.dockerPassword}`).toString('base64'),
             },
           },
-        })
+        }),
       ).toString('base64'),
     },
   };

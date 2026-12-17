@@ -1,0 +1,56 @@
+# Workload Applications without credential-bearing values: Selenium Grid and
+# the ARC controller. Healenium/pgAdmin/SentinelOne use generated
+# *.local.yaml overlays (git-ignored, see scripts/bootstrap-argocd.sh) and
+# therefore live in their own Application manifests.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: workloads
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: selenium-grid
+            chart: selenium-grid
+            repoURL: https://www.selenium.dev/docker-selenium
+            version: '0.66.0'
+            valuesFile: helm/values/selenium-grid.yaml
+            namespace: selenium
+            wave: '20'
+          - name: actions-runner-controller
+            chart: actions-runner-controller
+            repoURL: https://actions-runner-controller.github.io/actions-runner-controller
+            version: '0.23.7'
+            valuesFile: helm/values/arc.yaml
+            namespace: actions-runner-system
+            wave: '20'
+  template:
+    metadata:
+      name: '{{ .name }}'
+      labels:
+        app.kubernetes.io/component: workload
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{ .wave }}'
+    spec:
+      project: default
+      source:
+        repoURL: '{{ .repoURL }}'
+        chart: '{{ .chart }}'
+        targetRevision: '{{ .version }}'
+        helm:
+          valueFiles:
+            - $values/{{ .valuesFile }}
+      sources:
+        - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ .namespace }}'
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

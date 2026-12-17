@@ -19,7 +19,7 @@ export function createBastionHostPolicy(scope: Construct, title: string): Manage
       ],
       effect: Effect.ALLOW,
       sid: 'EKSReadonly',
-    })
+    }),
   );
 
   return bastionHostPolicy;
@@ -50,7 +50,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'ec2:DescribeCoipPools',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // EC2 permissions for security group management
@@ -64,7 +64,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'ec2:DeleteSecurityGroup',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // EC2 permissions for tagging security groups
@@ -79,7 +79,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
           'ec2:DeleteAction': 'DeleteSecurityGroup',
         },
       },
-    })
+    }),
   );
 
   // ELB permissions for describing resources
@@ -99,7 +99,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'elasticloadbalancing:DescribeTags',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // ELB permissions for creating load balancers and target groups
@@ -108,7 +108,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['elasticloadbalancing:CreateLoadBalancer', 'elasticloadbalancing:CreateTargetGroup'],
       resources: ['*'],
-    })
+    }),
   );
 
   // ELB permissions for listener and rule management
@@ -122,7 +122,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'elasticloadbalancing:DeleteRule',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // ELB permissions for tagging
@@ -131,7 +131,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['elasticloadbalancing:AddTags', 'elasticloadbalancing:RemoveTags'],
       resources: ['arn:aws:elasticloadbalancing:*:*:loadbalancer/app/*', 'arn:aws:elasticloadbalancing:*:*:targetgroup/*'],
-    })
+    }),
   );
 
   // ELB permissions for modifying and deleting resources
@@ -149,7 +149,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'elasticloadbalancing:DeleteTargetGroup',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // ELB permissions for target registration
@@ -158,7 +158,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['elasticloadbalancing:RegisterTargets', 'elasticloadbalancing:DeregisterTargets'],
       resources: ['arn:aws:elasticloadbalancing:*:*:targetgroup/*'],
-    })
+    }),
   );
 
   // ELB permissions for rule and listener modifications
@@ -167,7 +167,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['elasticloadbalancing:SetRulePriorities', 'elasticloadbalancing:ModifyListener', 'elasticloadbalancing:ModifyRule'],
       resources: ['*'],
-    })
+    }),
   );
 
   // ACM permissions for certificate management
@@ -176,7 +176,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['acm:ListCertificates', 'acm:DescribeCertificate'],
       resources: ['*'],
-    })
+    }),
   );
 
   // IAM permissions for server certificates
@@ -185,7 +185,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['iam:ListServerCertificates', 'iam:GetServerCertificate'],
       resources: ['*'],
-    })
+    }),
   );
 
   // Cognito permissions for user pool client
@@ -194,7 +194,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['cognito-idp:DescribeUserPoolClient'],
       resources: ['*'],
-    })
+    }),
   );
 
   // WAF Regional permissions
@@ -208,7 +208,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
         'waf-regional:DisassociateWebACL',
       ],
       resources: ['*'],
-    })
+    }),
   );
 
   // WAFv2 permissions
@@ -217,7 +217,7 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['wafv2:GetWebACLForResource', 'wafv2:GetWebACL', 'wafv2:AssociateWebACL', 'wafv2:DisassociateWebACL'],
       resources: ['*'],
-    })
+    }),
   );
 
   // Shield permissions for DDoS protection
@@ -226,6 +226,6 @@ export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
       effect: Effect.ALLOW,
       actions: ['shield:GetSubscriptionState', 'shield:DescribeProtection', 'shield:CreateProtection', 'shield:DeleteProtection'],
       resources: ['*'],
-    })
+    }),
   );
 }

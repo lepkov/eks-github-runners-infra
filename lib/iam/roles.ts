@@ -1,5 +1,5 @@
 import { AwsAuth } from 'aws-cdk-lib/aws-eks';
-import { Role, CompositePrincipal, ServicePrincipal, ManagedPolicy, PolicyStatement, CfnRole } from 'aws-cdk-lib/aws-iam';
+import { Role, CompositePrincipal, ServicePrincipal, ManagedPolicy, PolicyStatement, Effect, CfnRole } from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
 
 export interface NodegroupRoleProps {
@@ -16,21 +16,56 @@ export function createNodegroupRole(props: NodegroupRoleProps): Role {
     roleName: 'eks-ng-role',
   });
 
-  // Attach AWS managed policies required for EKS worker nodes
+  // AWS managed policies required for EKS worker nodes (least-privilege set:
+  // ECR is read-only, SSM session access is the managed core policy only -
+  // the previous S3/SecretsManager/SSM full-access grants were removed).
   const managedPolicyNames = [
     'AmazonEKSWorkerNodePolicy',
     'AmazonEKS_CNI_Policy',
-    'AmazonEC2ContainerRegistryFullAccess',
-    'AutoScalingFullAccess',
+    'AmazonEC2ContainerRegistryReadOnly',
     'CloudWatchAgentServerPolicy',
-    'SecretsManagerReadWrite',
-    'AmazonS3FullAccess',
-    'AmazonSSMFullAccess',
   ];
 
   managedPolicyNames.forEach((policyName) => {
     nodegroupRole.addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName));
   });
+
+  // Cluster Autoscaler (kube-system service account has no IRSA role in this
+  // design, so it acts through the node role): action-scoped ASG policy.
+  // Reference: https://github.com/kubernetes-sigs/cluster-autoscaler
+  nodegroupRole.addToPrincipalPolicy(
+    new PolicyStatement({
+      effect: Effect.ALLOW,
+      actions: [
+        'autoscaling:DescribeAutoScalingGroups',
+        'autoscaling:DescribeAutoScalingInstances',
+        'autoscaling:DescribeLaunchConfigurations',
+        'autoscaling:DescribeTags',
+        'autoscaling:SetDesiredCapacity',
+        'autoscaling:TerminateInstanceInAutoScalingGroup',
+        'autoscaling:UpdateAutoScalingGroup',
+        'ec2:DescribeLaunchTemplateVersions',
+        'ec2:DescribeInstanceTypes',
+      ],
+      resources: ['*'],
+    }),
+  );
+
+  // Screenshots/reports exchange with the workload bucket only.
+  nodegroupRole.addToPrincipalPolicy(
+    new PolicyStatement({
+      effect: Effect.ALLOW,
+      actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject', 's3:AbortMultipartUpload'],
+      resources: ['arn:aws:s3:::screenshots/*'],
+    }),
+  );
+  nodegroupRole.addToPrincipalPolicy(
+    new PolicyStatement({
+      effect: Effect.ALLOW,
+      actions: ['s3:ListBucket'],
+      resources: ['arn:aws:s3:::screenshots'],
+    }),
+  );
 
   // Map IAM role to Kubernetes RBAC for node authentication
   awsAuth.addRoleMapping(nodegroupRole, {

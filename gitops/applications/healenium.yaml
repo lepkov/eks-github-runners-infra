@@ -1,0 +1,50 @@
+# Healenium Application. Credentials/endpoint arrive via the generated,
+# git-ignored overlay helm/values/healenium.local.yaml (bootstrap script),
+# so no secret ever lands in git. Image Updater tracks the three Healenium
+# images by their existing values paths and writes new tags back to a
+# dedicated branch for review - platform controllers are never auto-updated.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: healenium
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: workload
+  annotations:
+    argocd.argoproj.io/sync-wave: '20'
+    argocd-image-updater.argoproj.io/image-list: backend=healenium/hlm-backend, proxy=healenium/hlm-proxy, imitator=healenium/hlm-selector-imitator
+    argocd-image-updater.argoproj.io/backend.update-strategy: semver
+    argocd-image-updater.argoproj.io/backend.allow-tags: regexp:^3\\..*$
+    argocd-image-updater.argoproj.io/backend.helm.image-name: hlmbackend.name
+    argocd-image-updater.argoproj.io/backend.helm.image-tag: hlmbackend.tag
+    argocd-image-updater.argoproj.io/proxy.update-strategy: semver
+    argocd-image-updater.argoproj.io/proxy.allow-tags: regexp:^2\\..*$
+    argocd-image-updater.argoproj.io/proxy.helm.image-name: hlmproxy.name
+    argocd-image-updater.argoproj.io/proxy.helm.image-tag: hlmproxy.tag
+    argocd-image-updater.argoproj.io/imitator.update-strategy: semver
+    argocd-image-updater.argoproj.io/imitator.allow-tags: regexp:^1\\..*$
+    argocd-image-updater.argoproj.io/imitator.helm.image-name: imitator.name
+    argocd-image-updater.argoproj.io/imitator.helm.image-tag: imitator.tag
+spec:
+  project: default
+  source:
+    repoURL: https://healenium.github.io/kubernetes
+    chart: healenium
+    targetRevision: '2.1.9'
+    helm:
+      valueFiles:
+        - $values/helm/values/healenium.yaml
+        - $values/helm/values/healenium.local.yaml
+  sources:
+    - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: healenium
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

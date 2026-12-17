@@ -2,8 +2,15 @@
 
 # Validates all CDK stacks without deployment (requires AWS credentials
 # for the VPC/Route53 context lookups performed at synth time).
+# OFFLINE_SYNTH=true uses dummy VPC/zone attributes (CI smoke mode):
+#   OFFLINE_SYNTH=true bash scripts/validate.sh
 
 set -e
+
+if [ "${OFFLINE_SYNTH:-}" = "true" ]; then
+    export offlineSynth=true
+    echo "Offline synth mode: dummy VPC/zone attributes, no AWS lookups."
+fi
 
 echo "Building TypeScript..."
 npm run build

@@ -1,0 +1,41 @@
+# Curated allow on top of the shipped default-deny (default-deny-networkpolicies.yaml):
+# same-namespace traffic only (hlm-proxy -> hlm-backend :7878,
+# hlm-proxy -> hlm-selector-imitator :8000 both live in healenium ns).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-healenium-internal
+  namespace: healenium
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: healenium
+      ports:
+        - protocol: TCP
+          port: 7878
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: healenium
+      ports:
+        - protocol: TCP
+          port: 7878
+        - protocol: TCP
+          port: 8000
+    # Aurora PostgreSQL (outside the cluster): tighten the cidr to the
+    # cluster endpoint resolved IPs after first deploy - see docs/security.md.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 5432

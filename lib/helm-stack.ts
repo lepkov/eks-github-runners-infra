@@ -1,31 +1,42 @@
 import { Stack, StackProps, Duration } from 'aws-cdk-lib';
-//import { Asset } from 'aws-cdk-lib/aws-s3-assets';
 import { Cluster, HelmChart } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
 import { readFileSync } from 'fs';
 import { IVpc } from 'aws-cdk-lib/aws-ec2';
 import { load } from 'js-yaml';
-import { loadEnvironmentConfig } from './helpers';
-
-const envConfig = loadEnvironmentConfig();
+import { EnvironmentConfig } from './helpers';
+import { CHART_VERSIONS } from './versions';
 
 interface HelmStackProps extends StackProps {
+  readonly config: EnvironmentConfig;
   readonly dbClusterEndpoint: string;
 }
 
-export class HelmsStack extends Stack {
+/**
+ * Deploys Helm releases to the cluster.
+ *
+ * Two delivery modes, selected by config.gitopsEnabled:
+ *  - false (default): CDK deploys workload charts directly (legacy path).
+ *  - true: CDK installs only the bootstrap set (Argo CD + Image Updater and
+ *    any enabled platform control planes); workload releases are owned by
+ *    Argo CD Applications in gitops/ - see docs/ROADMAP.md Phase 3.
+ */
+export class HelmDeploymentsStack extends Stack {
   constructor(scope: Construct, id: string, cluster: Cluster, vpc: IVpc, props: HelmStackProps) {
     super(scope, id, props);
 
+    const config = props.config;
+
     // Helper function to load Helm values from YAML files
-    const loadValues = (file: string): object => load(readFileSync(`helm/values/${file}`, 'utf8')) as object;
+    const loadValues = (file: string): Record<string, unknown> =>
+      (load(readFileSync(`helm/values/${file}`, 'utf8')) ?? {}) as Record<string, unknown>;
 
     // Deploy Cluster Autoscaler for automatic node scaling
     const clusterAutoscalerChart = new HelmChart(this, 'ClusterAutoscalerChart', {
       cluster,
       chart: 'cluster-autoscaler',
       repository: 'https://kubernetes.github.io/autoscaler',
-      version: '9.61.0',
+      version: CHART_VERSIONS.clusterAutoscaler,
       release: 'cluster-autoscaler',
       namespace: 'kube-system',
       createNamespace: false,
@@ -38,13 +49,14 @@ export class HelmsStack extends Stack {
         },
       },
     });
+    void clusterAutoscalerChart;
 
     // Deploy Cert Manager for certificate management
     const certManagerChart = new HelmChart(this, 'CertManagerChart', {
       cluster,
       chart: 'cert-manager',
       repository: 'https://charts.jetstack.io',
-      version: 'v1.21.3',
+      version: CHART_VERSIONS.certManager,
       release: 'cert-manager',
       namespace: 'cert-manager',
       createNamespace: true,
@@ -58,7 +70,7 @@ export class HelmsStack extends Stack {
       cluster,
       chart: 'aws-load-balancer-controller',
       repository: 'https://aws.github.io/eks-charts',
-      version: '3.8.0',
+      version: CHART_VERSIONS.awsLoadBalancerController,
       release: 'aws-load-balancer-controller',
       namespace: 'kube-system',
       createNamespace: false,
@@ -73,138 +85,243 @@ export class HelmsStack extends Stack {
     });
     loadBalancerControllerChart.node.addDependency(certManagerChart);
 
-    // Deploy SentinelOne security agent
-    const sentinelOneChart = new HelmChart(this, 'SentinelOneChart', {
-      cluster,
-      chart: 's1-agent',
-      repository: 'https://charts.sentinelone.com',
-      version: '26.3.1',
-      release: 'sentinelone',
-      namespace: 'sentinelone',
-      createNamespace: false,
-      wait: true,
-      timeout: Duration.minutes(5),
-      values: {
-        ...loadValues('sentinelone.yaml'),
-        configuration: {
-          ...((loadValues('sentinelone.yaml') as any).configuration ?? {}),
-          cluster: {
-            name: cluster.clusterName,
-          },
-        },
-        secrets: {
-          imagePullSecret: 's1-pullsecret',
-          site_key: {
-            value: envConfig.sentinelOneSecret ?? '',
-          },
-        },
-      },
-    });
-    sentinelOneChart.node.addDependency(loadBalancerControllerChart);
+    if (config.gitopsEnabled) {
+      // GitOps bootstrap: Argo CD owns workload releases from here on.
+      const argoCdChart = new HelmChart(this, 'ArgoCdChart', {
+        cluster,
+        chart: 'argo-cd',
+        repository: 'https://argoproj.github.io/argo-helm',
+        version: CHART_VERSIONS.argoCd,
+        release: 'argocd',
+        namespace: 'argocd',
+        createNamespace: true,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: loadValues('argocd.yaml'),
+      });
+      argoCdChart.node.addDependency(loadBalancerControllerChart);
 
-    // Deploy Datadog monitoring agent
-    const datadogChart = new HelmChart(this, 'DatadogChart', {
-      cluster,
-      chart: 'datadog',
-      repository: 'https://helm.datadoghq.com',
-      version: '3.286.1',
-      release: 'datadog',
-      namespace: 'datadog',
-      wait: true,
-      timeout: Duration.minutes(5),
-      values: loadValues('datadog.yaml'),
-    });
-    datadogChart.node.addDependency(loadBalancerControllerChart);
+      const imageUpdaterChart = new HelmChart(this, 'ArgoCdImageUpdaterChart', {
+        cluster,
+        chart: 'argocd-image-updater',
+        repository: 'https://argoproj.github.io/argo-helm',
+        version: CHART_VERSIONS.argoCdImageUpdater,
+        release: 'argocd-image-updater',
+        namespace: 'argocd',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: loadValues('argocd-image-updater.yaml'),
+      });
+      imageUpdaterChart.node.addDependency(argoCdChart);
+    }
 
-    // Deploy GitHub Actions Self-Hosted Runner controller
-    const actionsRunnerChart = new HelmChart(this, 'ActionsRunnerChart', {
-      cluster,
-      chart: 'actions-runner-controller',
-      repository: 'https://actions-runner-controller.github.io/actions-runner-controller',
-      version: '0.23.7',
-      release: 'actions-runner',
-      namespace: 'actions-runner-system',
-      wait: true,
-      timeout: Duration.minutes(5),
-      values: loadValues('arc.yaml'),
-    });
-    actionsRunnerChart.node.addDependency(loadBalancerControllerChart);
+    if (config.kyvernoEnabled) {
+      const kyvernoChart = new HelmChart(this, 'KyvernoChart', {
+        cluster,
+        chart: 'kyverno',
+        repository: 'https://kyverno.github.io/kyverno/',
+        version: CHART_VERSIONS.kyverno,
+        release: 'kyverno',
+        namespace: 'kyverno',
+        createNamespace: true,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: loadValues('kyverno.yaml'),
+      });
+      kyvernoChart.node.addDependency(loadBalancerControllerChart);
+    }
 
-    // Deploy Healenium
-    const healeniumChart = new HelmChart(this, 'HealeniumChart', {
-      cluster,
-      // chartAsset: new Asset(this, 'HealeniumChartAsset', { path: path.resolve(__dirname, '..', 'helm', 'charts', 'healenium') });, // Previous option to use local repo
-      chart: 'healenium',
-      repository: 'https://healenium.github.io/kubernetes',
-      version: '2.1.9',
-      release: 'healenium',
-      namespace: 'healenium',
-      wait: true,
-      timeout: Duration.minutes(10),
-      values: {
-        ...loadValues('healenium.yaml'),
-        postgresql: {
-          endpoint: {
-            address: props.dbClusterEndpoint,
-            port: envConfig.dbPort,
-            user: envConfig.dbUsername,
-            dbName: envConfig.dbName,
-            schema: 'healenium',
-            password: envConfig.dbPassword,
-          },
-        },
-      },
-    });
-    healeniumChart.node.addDependency(loadBalancerControllerChart);
+    if (config.kubecostEnabled) {
+      const kubecostChart = new HelmChart(this, 'KubecostChart', {
+        cluster,
+        chart: 'cost-analyzer',
+        repository: 'https://kubecost.github.io/cost-analyzer',
+        version: CHART_VERSIONS.kubecost,
+        release: 'kubecost',
+        namespace: 'kubecost',
+        createNamespace: true,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: loadValues('kubecost.yaml'),
+      });
+      kubecostChart.node.addDependency(loadBalancerControllerChart);
+    }
 
-    // Deploy Selenium Grid for browser automation
-    const seleniumGridChart = new HelmChart(this, 'SeleniumGridChart', {
-      cluster,
-      chart: 'selenium-grid',
-      repository: 'https://www.selenium.dev/docker-selenium',
-      version: '0.66.0',
-      release: 'selenium-grid',
-      namespace: 'selenium',
-      wait: true,
-      timeout: Duration.minutes(5),
-      values: loadValues('selenium-grid.yaml'),
-    });
-    seleniumGridChart.node.addDependency(loadBalancerControllerChart);
+    if (config.istioEnabled) {
+      const istiodChart = new HelmChart(this, 'IstiodChart', {
+        cluster,
+        chart: 'istiod',
+        repository: 'https://blob.istio.io/istio-release/charts',
+        version: CHART_VERSIONS.istiod,
+        release: 'istiod',
+        namespace: 'istio-system',
+        createNamespace: true,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: loadValues('istiod.yaml'),
+      });
+      istiodChart.node.addDependency(loadBalancerControllerChart);
 
-    // Deploy pgAdmin for database management
-    const pgAdminChart = new HelmChart(this, 'PgAdminChart', {
-      cluster,
-      chart: 'pgadmin4',
-      repository: 'https://helm.runix.net',
-      version: '1.72.0',
-      release: 'pgadmin',
-      namespace: 'pgadmin',
-      wait: true,
-      timeout: Duration.minutes(5),
-      values: {
-        ...loadValues('pgadmin.yaml'),
-        env: {
-          email: envConfig.pgAdminUsername,
-          password: envConfig.dbPassword,
-        },
-        serverDefinitions: {
-          enabled: true,
-          servers: JSON.stringify({
-            Servers: {
-              healeniumServer: {
-                Name: envConfig.dbName,
-                Group: 'Servers',
-                Username: envConfig.dbUsername,
-                Host: props.dbClusterEndpoint,
-                Port: envConfig.dbPort,
-                SSLMode: 'prefer',
-                MaintenanceDB: 'postgres',
-              },
+      const istioGatewayChart = new HelmChart(this, 'IstioGatewayChart', {
+        cluster,
+        chart: 'gateway',
+        repository: 'https://blob.istio.io/istio-release/charts',
+        version: CHART_VERSIONS.istioGateway,
+        release: 'istio-ingressgateway',
+        namespace: 'istio-ingressgateways',
+        createNamespace: true,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: loadValues('istio-gateway.yaml'),
+      });
+      istioGatewayChart.node.addDependency(istiodChart);
+    }
+
+    if (!config.gitopsEnabled) {
+      // Legacy delivery path: CDK deploys the workload releases directly.
+      // SentinelOne security agent
+      const sentinelValues = loadValues('sentinelone.yaml');
+      const sentinelConfiguration = (sentinelValues['configuration'] ?? {}) as Record<string, unknown>;
+      const sentinelOneChart = new HelmChart(this, 'SentinelOneChart', {
+        cluster,
+        chart: 's1-agent',
+        repository: 'https://charts.sentinelone.com',
+        version: CHART_VERSIONS.sentinelOne,
+        release: 'sentinelone',
+        namespace: 'sentinelone',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: {
+          ...sentinelValues,
+          configuration: {
+            ...sentinelConfiguration,
+            cluster: {
+              name: cluster.clusterName,
             },
-          }),
+          },
+          secrets: {
+            imagePullSecret: 's1-pullsecret',
+            site_key: {
+              value: config.sentinelOneSecret ?? '',
+            },
+          },
         },
-      },
-    });
-    pgAdminChart.node.addDependency(loadBalancerControllerChart);
+      });
+      sentinelOneChart.node.addDependency(loadBalancerControllerChart);
+
+      // Datadog monitoring agent
+      const datadogChart = new HelmChart(this, 'DatadogChart', {
+        cluster,
+        chart: 'datadog',
+        repository: 'https://helm.datadoghq.com',
+        version: CHART_VERSIONS.datadog,
+        release: 'datadog',
+        namespace: 'datadog',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: loadValues('datadog.yaml'),
+      });
+      datadogChart.node.addDependency(loadBalancerControllerChart);
+
+      // GitHub Actions Self-Hosted Runner controller
+      const actionsRunnerChart = new HelmChart(this, 'ActionsRunnerChart', {
+        cluster,
+        chart: 'actions-runner-controller',
+        repository: 'https://actions-runner-controller.github.io/actions-runner-controller',
+        version: CHART_VERSIONS.actionsRunnerController,
+        release: 'actions-runner',
+        namespace: 'actions-runner-system',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: loadValues('arc.yaml'),
+      });
+      actionsRunnerChart.node.addDependency(loadBalancerControllerChart);
+
+      // Deploy Healenium
+      const healeniumChart = new HelmChart(this, 'HealeniumChart', {
+        cluster,
+        chart: 'healenium',
+        repository: 'https://healenium.github.io/kubernetes',
+        version: CHART_VERSIONS.healenium,
+        release: 'healenium',
+        namespace: 'healenium',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(10),
+        values: {
+          ...loadValues('healenium.yaml'),
+          postgresql: {
+            endpoint: {
+              address: props.dbClusterEndpoint,
+              port: config.dbPort,
+              user: config.dbUsername,
+              dbName: config.dbName,
+              schema: 'healenium',
+              password: config.dbPassword,
+            },
+          },
+        },
+      });
+      healeniumChart.node.addDependency(loadBalancerControllerChart);
+
+      // Deploy Selenium Grid for browser automation
+      const seleniumGridChart = new HelmChart(this, 'SeleniumGridChart', {
+        cluster,
+        chart: 'selenium-grid',
+        repository: 'https://www.selenium.dev/docker-selenium',
+        version: CHART_VERSIONS.seleniumGrid,
+        release: 'selenium-grid',
+        namespace: 'selenium',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: loadValues('selenium-grid.yaml'),
+      });
+      seleniumGridChart.node.addDependency(loadBalancerControllerChart);
+
+      // Deploy pgAdmin for database management
+      const pgAdminChart = new HelmChart(this, 'PgAdminChart', {
+        cluster,
+        chart: 'pgadmin4',
+        repository: 'https://helm.runix.net',
+        version: CHART_VERSIONS.pgadmin,
+        release: 'pgadmin',
+        namespace: 'pgadmin',
+        createNamespace: false,
+        wait: true,
+        timeout: Duration.minutes(5),
+        values: {
+          ...loadValues('pgadmin.yaml'),
+          env: {
+            email: config.pgAdminUsername,
+            password: config.dbPassword,
+          },
+          serverDefinitions: {
+            enabled: true,
+            servers: JSON.stringify({
+              Servers: {
+                healeniumServer: {
+                  Name: config.dbName,
+                  Group: 'Servers',
+                  Username: config.dbUsername,
+                  Host: props.dbClusterEndpoint,
+                  Port: config.dbPort,
+                  SSLMode: 'prefer',
+                  MaintenanceDB: 'postgres',
+                },
+              },
+            }),
+          },
+        },
+      });
+      pgAdminChart.node.addDependency(loadBalancerControllerChart);
+    }
   }
 }
+
+/** Backward-compatible alias for the pre-refactor class name. */
+export const HelmsStack = HelmDeploymentsStack;

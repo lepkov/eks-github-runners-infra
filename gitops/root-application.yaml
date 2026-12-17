@@ -1,0 +1,23 @@
+# Argo CD app-of-apps root. Install with scripts/bootstrap-argocd.sh after
+# deploying with gitopsEnabled=true. Edit repoURL if you fork this project.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+    targetRevision: main
+    path: gitops/applications
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

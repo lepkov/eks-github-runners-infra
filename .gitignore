@@ -15,7 +15,11 @@ cdk.context.json
 .env.*
 !.env.example
 
+# Generated credential-bearing Helm overlays (scripts/bootstrap-argocd.sh)
+helm/values/*.local.yaml
+
 # Misc
 coverage/
+dist/
 *.log
 .DS_Store

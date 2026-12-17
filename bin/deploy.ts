@@ -3,14 +3,15 @@ import { App } from 'aws-cdk-lib';
 import { BastionHostStack } from '../lib/bastion-host-stack';
 import { DatabaseStack } from '../lib/database-stack';
 import { EksStack } from '../lib/eks-stack';
-import { HelmsStack } from '../lib/helm-stack';
+import { HelmDeploymentsStack } from '../lib/helm-stack';
 import { ManifestsStack } from '../lib/manifests-stack';
 import { NetworkStack } from '../lib/network-stack';
 import { NodeGroupStack } from '../lib/node-group-stack';
 import { S3BucketsStack } from '../lib/s3-stack';
-import { Tags, RemovalPolicy, Aspects, IAspect } from 'aws-cdk-lib';
+import { Tags, RemovalPolicy, Aspects, IAspect, Validations } from 'aws-cdk-lib';
 import { LogGroup } from 'aws-cdk-lib/aws-logs';
 import { IConstruct } from 'constructs';
+import { AwsSolutionsChecks } from 'cdk-nag';
 import { loadEnvironmentConfig } from '../lib/helpers';
 
 // Load and validate environment configuration
@@ -25,6 +26,7 @@ const app = new App();
 // Deploy EKS Cluster Stack (imports the existing VPC via context lookup)
 const eksStack = new EksStack(app, 'EKS', {
   env,
+  config: envConfig,
 });
 
 // Deploy Bastion Host Stack
@@ -36,12 +38,13 @@ const bastionHostStack = new BastionHostStack(app, 'BastionHost', eksStack.clust
 // Deploy Aurora PostgreSQL Database Stack
 const databaseStack = new DatabaseStack(app, 'DB', eksStack.vpc, {
   env,
+  config: envConfig,
   eksSecurityGroup: eksStack.cluster.clusterSecurityGroup,
   bastionHostSecurityGroup: bastionHostStack.bastionHostSecurityGroup,
 });
 
 // Deploy EKS Node Group Stack
-const nodeGroupStack = new NodeGroupStack(app, 'NodeGroup', eksStack.cluster, eksStack.vpc, {
+new NodeGroupStack(app, 'NodeGroup', eksStack.cluster, eksStack.vpc, {
   env,
   nodeGroupRole: eksStack.nodeGroupRole,
 });
@@ -49,21 +52,23 @@ const nodeGroupStack = new NodeGroupStack(app, 'NodeGroup', eksStack.cluster, ek
 // Deploy Network Stack (ALB, Route53)
 const networkStack = new NetworkStack(app, 'Network', eksStack.cluster, eksStack.vpc, {
   env,
+  config: envConfig,
 });
 
 // Deploy Helm Charts Stack
-const helmsStack = new HelmsStack(app, 'HelmDeployments', eksStack.cluster, eksStack.vpc, {
+new HelmDeploymentsStack(app, 'HelmDeployments', eksStack.cluster, eksStack.vpc, {
   env,
+  config: envConfig,
   dbClusterEndpoint: databaseStack.dbClusterEndpoint,
 });
 
 // Deploy S3 Buckets Stack
-const s3BucketsStack = new S3BucketsStack(app, 'S3', eksStack.vpc, {
+new S3BucketsStack(app, 'S3', eksStack.vpc, {
   env,
 });
 
-// Deploy Kubernetes Manifests Stack (ARC Repositories)
-const manifestsStack = new ManifestsStack(app, 'Manifests', eksStack.cluster, eksStack.vpc, {
+// Deploy Kubernetes Manifests Stack (TargetGroupBindings)
+new ManifestsStack(app, 'Manifests', eksStack.cluster, eksStack.vpc, {
   env,
   pgAdminTargetGroupArn: networkStack.pgAdminTargetGroupArn,
   hlmProxyTargetGroupArn: networkStack.hlmProxyTargetGroupArn,
@@ -81,6 +86,12 @@ class LogGroupRemovalPolicyAspect implements IAspect {
 
 // Apply the LogGroup removal policy aspect to the entire application
 Aspects.of(app).add(new LogGroupRemovalPolicyAspect());
+
+// Optional cdk-nag security checks (CI security job sets cdkNagEnabled=true).
+// cdk-nag v3 registers packs as policy validation plugins, not aspects.
+if (envConfig.cdkNagEnabled) {
+  Validations.of(app).addPlugins(new AwsSolutionsChecks(app, { verbose: true }));
+}
 
 // Apply standard tags to all resources
 Tags.of(app).add('Environment', envConfig.envName);

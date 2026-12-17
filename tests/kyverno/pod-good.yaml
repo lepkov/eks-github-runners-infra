@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-good
+  namespace: healenium
+spec:
+  containers:
+    - name: backend
+      image: healenium/hlm-backend:3.4.10
+      resources:
+        requests:
+          cpu: 200m
+          memory: 512Mi
+        limits:
+          cpu: 500m
+          memory: 1Gi

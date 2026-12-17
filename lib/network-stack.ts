@@ -1,4 +1,5 @@
-import { ARecord, RecordTarget, HostedZone } from 'aws-cdk-lib/aws-route53';
+import { ARecord, RecordTarget, HostedZone, IHostedZone } from 'aws-cdk-lib/aws-route53';
+import { Certificate } from 'aws-cdk-lib/aws-certificatemanager';
 import { LoadBalancerTarget } from 'aws-cdk-lib/aws-route53-targets';
 import {
   ApplicationLoadBalancer,
@@ -13,21 +14,25 @@ import { Cluster } from 'aws-cdk-lib/aws-eks';
 import { CfnOutput, Stack, StackProps, Duration, Tags } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { createALBSecurityGroup } from './iam/securitygroups';
-import { loadEnvironmentConfig } from './helpers';
+import { EnvironmentConfig } from './helpers';
 
-const envConfig = loadEnvironmentConfig();
-
-export interface NetworkStackProps extends StackProps {}
+export interface NetworkStackProps extends StackProps {
+  readonly config: EnvironmentConfig;
+  /** Pre-imported zone (tests/CI). When omitted, resolved via context lookup,
+   *  or via dummy attributes when config.offlineSynth is set. */
+  readonly hostedZone?: IHostedZone;
+}
 
 export class NetworkStack extends Stack {
   public readonly pgAdminTargetGroupArn: string;
   public readonly hlmProxyTargetGroupArn: string;
   public readonly hlmBackendTargetGroupArn: string;
 
-  constructor(scope: Construct, id: string, cluster: Cluster, vpc: IVpc, props?: NetworkStackProps) {
+  constructor(scope: Construct, id: string, cluster: Cluster, vpc: IVpc, props: NetworkStackProps) {
     super(scope, id, props);
 
-    const route53ZoneUrl = envConfig.route53zoneUrl;
+    const config = props.config;
+    const route53ZoneUrl = config.route53zoneUrl;
 
     const albSecurityGroup = createALBSecurityGroup(this, vpc, 'alb-sg');
 
@@ -136,6 +141,32 @@ export class NetworkStack extends Stack {
       action: ListenerAction.forward([hlmBackendTargetGroup]),
     });
 
+    // Optional HTTPS listener: set httpsCertificateArn in .env to terminate
+    // TLS at the ALB. Without it the HTTP listener above still redirects to
+    // :443, which will not answer - documented limitation of the default path.
+    if (config.httpsCertificateArn) {
+      const httpsListener = applicationLoadBalancer.addListener('HttpsListener', {
+        port: 443,
+        protocol: ApplicationProtocol.HTTPS,
+        certificates: [Certificate.fromCertificateArn(this, 'AlbCertificate', config.httpsCertificateArn)],
+      });
+      httpsListener.addAction('PgAdminHttpsRule', {
+        priority: 100,
+        conditions: [ListenerCondition.hostHeaders([`pgadmin.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([pgAdminTargetGroup]),
+      });
+      httpsListener.addAction('HealeniumProxyHttpsRule', {
+        priority: 200,
+        conditions: [ListenerCondition.hostHeaders([`hlm-proxy.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([hlmProxyTargetGroup]),
+      });
+      httpsListener.addAction('HealeniumBackendHttpsRule', {
+        priority: 300,
+        conditions: [ListenerCondition.hostHeaders([`hlm.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([hlmBackendTargetGroup]),
+      });
+    }
+
     Tags.of(albSecurityGroup).add('Name', 'alb-sg');
     Tags.of(applicationLoadBalancer).add('Name', 'alb');
 
@@ -145,11 +176,18 @@ export class NetworkStack extends Stack {
     applicationLoadBalancer.connections.allowTo(cluster, Port.tcp(8085), 'Allow 8085 between ALB and EKS');
     applicationLoadBalancer.connections.allowTo(cluster, Port.tcp(7878), 'Allow 7878 between ALB and EKS');
 
-    // Lookup private hosted zone in Route53
-    const privateHostedZone = HostedZone.fromLookup(this, 'PrivateHostedZone', {
-      domainName: route53ZoneUrl,
-      privateZone: true,
-    });
+    // Resolve the private hosted zone in Route53 (or the injected/offline double)
+    const privateHostedZone =
+      props.hostedZone ??
+      (config.offlineSynth
+        ? HostedZone.fromHostedZoneAttributes(this, 'PrivateHostedZone', {
+            hostedZoneId: 'Z000000000000OFFLINE',
+            zoneName: route53ZoneUrl,
+          })
+        : HostedZone.fromLookup(this, 'PrivateHostedZone', {
+            domainName: route53ZoneUrl,
+            privateZone: true,
+          }));
 
     // Create DNS A Record for pgAdmin
     new ARecord(this, 'PgAdminARecord', {

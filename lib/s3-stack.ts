@@ -3,11 +3,10 @@ import { IVpc } from 'aws-cdk-lib/aws-ec2';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
-interface S3BucketsStackProps extends StackProps {}
+type S3BucketsStackProps = StackProps;
 
 export class S3BucketsStack extends Stack {
   public readonly screenshotsBucket: Bucket;
-  public readonly reportsBucket: Bucket;
 
   constructor(scope: Construct, id: string, vpc: IVpc, props?: S3BucketsStackProps) {
     super(scope, id, props);

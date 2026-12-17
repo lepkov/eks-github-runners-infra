@@ -1,0 +1,15 @@
+# Argo CD Image Updater chart 1.5.3 (app v1.5.1) values.
+# Only workload Applications in gitops/ carry image-updater annotations;
+# platform controllers are excluded from auto-update by design.
+# The git write-back credential is an out-of-band secret named
+# argocd-image-updater-git in the argocd namespace (see docs/gitops.md) -
+# chart values here reference it by name only, never the secret itself.
+config:
+  verbosity: debug
+env:
+  - name: GIT_CREDS_SECRET
+    value: argocd-image-updater-git
+metrics:
+  enabled: true
+serviceAccount:
+  create: true

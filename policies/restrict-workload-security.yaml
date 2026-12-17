@@ -1,0 +1,76 @@
+# Audit first. Denies host namespaces and privileged containers in platform
+# namespaces. System namespaces (kube-system, argocd, kyverno, istio-system)
+# are out of scope here; operators there are governed by chart defaults.
+# Legacy kyverno.io/v1 API - see note in require-pinned-images.yaml.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-workload-security
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: deny-host-namespaces
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+      validate:
+        message: 'hostNetwork/hostPID/hostIPC are forbidden in platform namespaces.'
+        deny:
+          conditions:
+            any:
+              - key: '{{ request.object.spec.hostNetwork }}'
+                operator: Equals
+                value: true
+              - key: '{{ request.object.spec.hostPID }}'
+                operator: Equals
+                value: true
+              - key: '{{ request.object.spec.hostIPC }}'
+                operator: Equals
+                value: true
+    - name: deny-privileged-containers
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+      validate:
+        message: 'privileged containers are forbidden (runner DinD pods are the documented exception).'
+        foreach:
+          - list: request.object.spec.containers
+            deny:
+              conditions:
+                any:
+                  - key: '{{ element.securityContext.privileged }}'
+                    operator: Equals
+                    value: true
+    - name: deny-hostpath-volumes
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - healenium
+                - selenium
+                - pgadmin
+      validate:
+        message: 'hostPath volumes are forbidden in platform namespaces.'
+        foreach:
+          - list: request.object.spec.volumes
+            deny:
+              conditions:
+                any:
+                  - key: '{{ element.hostPath }}'
+                    operator: NotEquals
+                    value: null
