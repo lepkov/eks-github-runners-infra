@@ -22,4 +22,65 @@ helm/values/*.local.yaml
 coverage/
 dist/
 *.log
+
+# Editors and OS noise
 .DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~
+.#*
+*.tmp
+*.temp
+
+# Python caches (bootstrap/tooling scripts)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# AI coding agent local state, sessions and personal rule files
+# (the shared AGENTS.md at the repo root stays tracked on purpose)
+.agents/
+.antigravity/
+.agy/
+.aider*
+.augment/
+.claude/
+.cline/
+.codex/
+.continue/
+.copilot/
+.cursor/
+.gemini/
+.kiro/
+.opencode/
+.roo/
+.void/
+.windsurf/
+.cursorrules
+.windsurfrules
+.clinerules
+.roorules
+CLAUDE.local.md
+
+# Local development overrides and secret-adjacent files
+.envrc
+docker-compose.override.yaml
+docker-compose.override.yml
+*.pem
+*.key
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tgz
