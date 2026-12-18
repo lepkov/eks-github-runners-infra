@@ -1,8 +1,8 @@
-#!/bin/bash
-# Helm smoke gate: lint + template every pinned chart with its real values.
+#!/usr/bin/env bash
+# Helm smoke gate: pin-check + template every pinned chart with its real values.
 # Chart versions mirror lib/versions.ts - scripts/check-versions.mjs guards
 # the README, keep this list in sync when bumping lib/versions.ts.
-# Requires: helm (v3+). kubeconform is used when present.
+# Requires: helm (v3/v4). kubeconform is used when present.
 
 set -euo pipefail
 
@@ -12,11 +12,9 @@ cd "$ROOT_DIR"
 
 command -v helm >/dev/null || { echo "ERROR: helm not found" >&2; exit 1; }
 
-helm repo add autoscaler https://kubernetes.github.io/autoscaler >/dev/null 2>&1 || true
 helm repo add jetstack https://charts.jetstack.io >/dev/null 2>&1 || true
 helm repo add eks https://aws.github.io/eks-charts >/dev/null 2>&1 || true
 helm repo add datadog https://helm.datadoghq.com >/dev/null 2>&1 || true
-helm repo add arc https://actions-runner-controller.github.io/actions-runner-controller >/dev/null 2>&1 || true
 helm repo add healenium https://healenium.github.io/kubernetes >/dev/null 2>&1 || true
 helm repo add selenium https://www.selenium.dev/docker-selenium >/dev/null 2>&1 || true
 helm repo add pgadmin https://helm.runix.net >/dev/null 2>&1 || true
@@ -45,7 +43,7 @@ smoke() {
 }
 
 smoke karpenter oci://public.ecr.aws/karpenter/karpenter 1.7.0 helm/values/karpenter.yaml \
-  --set settings.clusterName=eks --set settings.interruptionQueueName=eks
+  --set settings.clusterName=eks --set settings.interruptionQueue=eks
 smoke arc-controller oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller 0.15.1 helm/values/arc-controller.yaml
 smoke arc-scale-set oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set 0.15.1 helm/values/arc-scale-set.yaml
 smoke cert-manager jetstack/cert-manager v1.21.3 helm/values/cert-manager.yaml

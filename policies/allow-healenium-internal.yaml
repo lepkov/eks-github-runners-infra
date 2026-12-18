@@ -31,6 +31,14 @@ spec:
           port: 7878
         - protocol: TCP
           port: 8000
+    # Allow hlm-proxy -> selenium-grid-selenium-hub :4444.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: selenium
+      ports:
+        - protocol: TCP
+          port: 4444
     # Aurora PostgreSQL (outside the cluster): tighten the cidr to the
     # cluster endpoint resolved IPs after first deploy - see docs/security.md.
     - to:

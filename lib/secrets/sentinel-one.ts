@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { join } from 'path';
 import { loadAll } from 'js-yaml';
 import { Cluster, KubernetesManifest } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
@@ -20,8 +21,11 @@ export function addSentinelOneSecret(scope: Construct, props: SentinelOneProps) 
     return;
   }
 
-  // Load SentinelOne prerequisites from YAML file
-  const sentinelOnePrerequisites = loadAll(readFileSync('./manifests/sentinel-one.yml', 'utf8')) as Record<string, unknown>[];
+  // Load SentinelOne prerequisites from YAML file (independent of CWD).
+  const sentinelOnePrerequisites = loadAll(readFileSync(join(__dirname, '..', '..', 'manifests', 'sentinel-one.yml'), 'utf8')) as Record<
+    string,
+    unknown
+  >[];
 
   const sentinelOnePrerequisitesManifest = new KubernetesManifest(scope, 'SentinelOnePrerequisites', {
     cluster,

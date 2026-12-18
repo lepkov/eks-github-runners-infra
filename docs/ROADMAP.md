@@ -40,8 +40,8 @@ optional Datadog/SentinelOne), bastion via SSM. (v1.0.0 shipped legacy ARC
 2. GitHub Actions CI: Node 22, `npm ci`, lint → format:check → typecheck →
    test; `actionlint`, `yamllint`, `shellcheck` for `scripts/*.sh`.
 3. Supply-chain gates: gitleaks (`.gitleaks.toml`), `npm audit --omit=dev`
-   as a failing gate, osv-scanner, Dependabot; Renovate regex-manager for
-   Helm chart pins inside `lib/helm-stack.ts`.
+   as a failing gate, Dependabot (`npm` + `github-actions`); chart pins live
+   in `lib/versions.ts` and are checked by `scripts/check-versions.mjs`.
 4. Helm smoke in CI (`scripts/helm-smoke.sh`): `helm lint` +
    `helm template` + kubeconform for every chart with its real values file.
 5. `AGENTS.md`: verify commands, architecture invariants, hard bans
@@ -158,7 +158,8 @@ Policies live in git (`policies/`), are synced by Argo CD, and start in
    DNS egress only) plus curated allows (proxy→backend:7878,
    runners→Selenium hub:4444, pgAdmin→Aurora:5432) in `policies/allow-*.yaml`.
    (Kyverno v1.20 removed legacy generating policies, so defaults ship as
-   manifests; validate/mutate policies above use CEL expressions.)
+   manifests; validate/mutate policies above still use legacy `kyverno.io/v1`
+   and must be migrated to CEL before bumping past chart 3.9.x.)
 
 ### Gates and signals
 

@@ -12,18 +12,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: healenium-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   smoke:
     runs-on: [self-hosted, linux, arm64, healenium]
     timeout-minutes: 10
     steps:
       - name: Runner info
+        env:
+          RUNNER_LABELS: ${{ join(runner.labels, ', ') }}
         run: |
           echo "hostname: $(hostname)"
           echo "arch: $(uname -m)"
-          echo "labels: ${{ join(runner.labels, ', ') }}"
+          echo "labels: ${RUNNER_LABELS}"
 
       - name: Selenium hub reports ready
+        id: selenium
         run: |
           python3 - <<'PY'
           import json, urllib.request
@@ -37,6 +44,7 @@ jobs:
           PY
 
       - name: Healenium proxy reachable
+        id: proxy
         run: |
           code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 \
             http://hlm-proxy.healenium.svc.cluster.local:8085/ || echo "000")
@@ -48,10 +56,13 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          SELENIUM_OUTCOME: ${{ steps.selenium.outcome }}
+          PROXY_OUTCOME: ${{ steps.proxy.outcome }}
         run: |
           {
             echo "## Healenium smoke"
             echo "- runner: $(hostname) ($(uname -m))"
-            echo "- selenium hub: ready"
-            echo "- healenium proxy: reachable"
+            echo "- selenium hub: ${SELENIUM_OUTCOME}"
+            echo "- healenium proxy: ${PROXY_OUTCOME}"
           } >> "$GITHUB_STEP_SUMMARY"

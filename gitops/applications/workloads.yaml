@@ -1,13 +1,16 @@
-# Workload Applications without credential-bearing values: Selenium Grid and
-# the ARC controller. Healenium/pgAdmin/SentinelOne use generated
-# *.local.yaml overlays (git-ignored, see scripts/bootstrap-argocd.sh) and
-# therefore live in their own Application manifests.
+# Workload Applications without credential-bearing values (Selenium Grid).
+# The ARC controller is CDK-bootstrapped; Healenium/pgAdmin/SentinelOne
+# require secret overlays (see docs/gitops.md) and live in their own
+# Application manifests.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: workloads
   namespace: argocd
 spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
   generators:
     - list:
         elements:

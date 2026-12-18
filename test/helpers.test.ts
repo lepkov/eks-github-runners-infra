@@ -53,6 +53,7 @@ function setRequiredEnv() {
   process.env.dbName = 'healenium';
   process.env.dbUsername = 'healenium_user';
   process.env.dbPassword = 'test-password';
+  delete process.env.dbPort;
   process.env.pgAdminUsername = 'pgadmin@example.com';
   process.env.route53zoneUrl = 'example.com';
 }
@@ -113,5 +114,23 @@ describe('loadEnvironmentConfig', () => {
 
     expect(config.datadogSecret).toBe('dd-key');
     expect(config.arcSecret).toBe('gh-token');
+  });
+
+  it('rejects invalid awsAccount format', () => {
+    setRequiredEnv();
+    process.env.awsAccount = 'not-an-account';
+    expect(() => loadEnvironmentConfig()).toThrow('Invalid environment variable awsAccount');
+  });
+
+  it('rejects out-of-range dbPort', () => {
+    setRequiredEnv();
+    process.env.dbPort = '70000';
+    expect(() => loadEnvironmentConfig()).toThrow('Invalid environment variable dbPort');
+  });
+
+  it('rejects unsafe dbUsername identifiers', () => {
+    setRequiredEnv();
+    process.env.dbUsername = 'user; DROP TABLE users;--';
+    expect(() => loadEnvironmentConfig()).toThrow('Invalid environment variable dbUsername');
   });
 });

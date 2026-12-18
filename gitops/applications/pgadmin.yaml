@@ -1,6 +1,8 @@
 # pgAdmin Application (sync wave 30: database must exist before the UI).
-# Credentials and DB host arrive via the generated, git-ignored overlay
-# helm/values/pgadmin.local.yaml (bootstrap script).
+# NOTE: Argo CD reads $values from Git, so a local git-ignored
+# helm/values/pgadmin.local.yaml will not exist in the cloned repo.
+# Use a private config repo or External Secrets Operator / SealedSecrets
+# before syncing in production (see docs/gitops.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

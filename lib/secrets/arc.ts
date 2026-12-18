@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { join } from 'path';
 import { loadAll } from 'js-yaml';
 import { Cluster, KubernetesManifest } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
@@ -18,8 +19,11 @@ export function addArcSecret(scope: Construct, props: ArcSecretProps) {
     return;
   }
 
-  // Load ARC secret prerequisites from YAML file
-  const arcSecretPrerequisites = loadAll(readFileSync('./manifests/arc.yml', 'utf8')) as Record<string, unknown>[];
+  // Load ARC secret prerequisites from YAML file (independent of CWD).
+  const arcSecretPrerequisites = loadAll(readFileSync(join(__dirname, '..', '..', 'manifests', 'arc.yml'), 'utf8')) as Record<
+    string,
+    unknown
+  >[];
 
   const arcSecretPrerequisitesManifest = new KubernetesManifest(scope, 'ArcSecretPrerequisites', {
     cluster,

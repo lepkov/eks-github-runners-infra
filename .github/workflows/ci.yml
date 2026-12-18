@@ -8,15 +8,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: '.nvmrc'
           cache: npm
 
       - name: Install dependencies
@@ -44,19 +49,26 @@ jobs:
         run: npm test
 
       - name: Version consistency (lib/versions.ts vs README)
-        run: node scripts/check-versions.mjs
+        run: npm run check:versions
 
-      - name: Helm smoke (lint + template all pinned charts)
+      - name: ShellCheck scripts
+        run: shellcheck -S warning scripts/*.sh
+
+      - name: Helm smoke (pin-check + template all pinned charts)
         run: bash scripts/helm-smoke.sh
 
       - name: Kyverno policy tests
+        env:
+          KYVERNO_VERSION: v1.19.2
+          KYVERNO_SHA256: 357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a
         run: |
           curl -fsSL -o /tmp/kyverno.tar.gz \
-            https://github.com/kyverno/kyverno/releases/download/v1.19.2/kyverno-cli_v1.19.2_linux_x86_64.tar.gz
+            "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz"
+          echo "${KYVERNO_SHA256}  /tmp/kyverno.tar.gz" | sha256sum --check
           tar -xzf /tmp/kyverno.tar.gz -C /tmp kyverno
           /tmp/kyverno test tests/kyverno
 
       - name: CDK synth (offline, no AWS credentials)
         env:
           offlineSynth: 'true'
-        run: npx cdk synth --all --quiet
+        run: npx cdk synth --quiet

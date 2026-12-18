@@ -25,7 +25,8 @@ spec:
         node: main
       containers:
         - name: runner
-          image: ghcr.io/actions/actions-runner:latest
+          # Replace with a pinned release tag matching your ARC controller version (avoid :latest).
+          image: ghcr.io/actions/actions-runner:2.323.0
           resources:
             requests:
               cpu: 500m

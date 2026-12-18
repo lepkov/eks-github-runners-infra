@@ -8,6 +8,7 @@ import {
   TargetType,
   ListenerCondition,
   ListenerAction,
+  SslPolicy,
 } from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import { SubnetType, Port, IVpc } from 'aws-cdk-lib/aws-ec2';
 import { Cluster } from 'aws-cdk-lib/aws-eks';
@@ -43,6 +44,7 @@ export class NetworkStack extends Stack {
       securityGroup: albSecurityGroup,
       loadBalancerName: 'alb',
       vpcSubnets: { subnetType: SubnetType.PUBLIC },
+      dropInvalidHeaderFields: true,
     });
 
     // Create pgAdmin Target Group
@@ -120,35 +122,20 @@ export class NetworkStack extends Stack {
       }),
     });
 
-    // Add pgAdmin routing rule
-    httpListener.addAction('PgAdminRule', {
-      priority: 100,
-      conditions: [ListenerCondition.hostHeaders([`pgadmin.${route53ZoneUrl}`])],
-      action: ListenerAction.forward([pgAdminTargetGroup]),
-    });
-
-    // Add Healenium Proxy routing rule
-    httpListener.addAction('HealeniumProxyRule', {
-      priority: 200,
-      conditions: [ListenerCondition.hostHeaders([`hlm-proxy.${route53ZoneUrl}`])],
-      action: ListenerAction.forward([hlmProxyTargetGroup]),
-    });
-
-    // Add Healenium Backend routing rule
-    httpListener.addAction('HealeniumBackendRule', {
-      priority: 300,
-      conditions: [ListenerCondition.hostHeaders([`hlm.${route53ZoneUrl}`])],
-      action: ListenerAction.forward([hlmBackendTargetGroup]),
-    });
-
     // Optional HTTPS listener: set httpsCertificateArn in .env to terminate
-    // TLS at the ALB. Without it the HTTP listener above still redirects to
-    // :443, which will not answer - documented limitation of the default path.
+    // TLS at the ALB. When set, the HTTP :80 listener redirects all hostnames
+    // to HTTPS :443. Without it, HTTP forwards directly as a documented demo
+    // limitation (do not expose hostnames publicly without a certificate).
     if (config.httpsCertificateArn) {
       const httpsListener = applicationLoadBalancer.addListener('HttpsListener', {
         port: 443,
         protocol: ApplicationProtocol.HTTPS,
+        sslPolicy: SslPolicy.RECOMMENDED_TLS,
         certificates: [Certificate.fromCertificateArn(this, 'AlbCertificate', config.httpsCertificateArn)],
+        defaultAction: ListenerAction.fixedResponse(404, {
+          contentType: 'text/plain',
+          messageBody: 'Not Found',
+        }),
       });
       httpsListener.addAction('PgAdminHttpsRule', {
         priority: 100,
@@ -161,6 +148,22 @@ export class NetworkStack extends Stack {
         action: ListenerAction.forward([hlmProxyTargetGroup]),
       });
       httpsListener.addAction('HealeniumBackendHttpsRule', {
+        priority: 300,
+        conditions: [ListenerCondition.hostHeaders([`hlm.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([hlmBackendTargetGroup]),
+      });
+    } else {
+      httpListener.addAction('PgAdminRule', {
+        priority: 100,
+        conditions: [ListenerCondition.hostHeaders([`pgadmin.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([pgAdminTargetGroup]),
+      });
+      httpListener.addAction('HealeniumProxyRule', {
+        priority: 200,
+        conditions: [ListenerCondition.hostHeaders([`hlm-proxy.${route53ZoneUrl}`])],
+        action: ListenerAction.forward([hlmProxyTargetGroup]),
+      });
+      httpListener.addAction('HealeniumBackendRule', {
         priority: 300,
         conditions: [ListenerCondition.hostHeaders([`hlm.${route53ZoneUrl}`])],
         action: ListenerAction.forward([hlmBackendTargetGroup]),

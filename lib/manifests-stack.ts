@@ -108,12 +108,18 @@ export class ManifestsStack extends Stack {
             name: 'default',
           },
           spec: {
+            amiFamily: 'AL2023',
             amiSelectorTerms: [
               {
-                path: `/aws/service/eks/optimized-ami/${EKS_KUBERNETES_VERSION}/amazon-linux-2023/arm64/recommended/image_id`,
-                owner: 'amazon',
+                ssmParameter: `/aws/service/eks/optimized-ami/${EKS_KUBERNETES_VERSION}/amazon-linux-2023/arm64/standard/recommended/image_id`,
               },
             ],
+            metadataOptions: {
+              httpEndpoint: 'enabled',
+              httpProtocolIPv6: 'disabled',
+              httpTokens: 'required',
+              httpPutResponseHopLimit: 1,
+            },
             subnetSelectorTerms: [
               {
                 tags: {
@@ -133,7 +139,7 @@ export class ManifestsStack extends Stack {
             blockDeviceMappings: [
               {
                 deviceName: '/dev/xvda',
-                blockDevice: {
+                ebs: {
                   volumeSize: '100Gi',
                   volumeType: 'gp3',
                   iops: 3000,
@@ -178,7 +184,7 @@ export class ManifestsStack extends Stack {
                   { key: 'karpenter.k8s.aws/instance-category', operator: 'In', values: ['r', 'c', 'm'] },
                   { key: 'karpenter.k8s.aws/instance-size', operator: 'In', values: ['large', 'xlarge', '2xlarge', '4xlarge'] },
                 ],
-                expireAfter: 'Never',
+                expireAfter: '720h',
               },
             },
             limits: {
@@ -186,7 +192,7 @@ export class ManifestsStack extends Stack {
               memory: '128Gi',
             },
             disruption: {
-              consolidationPolicy: 'WhenUnderutilized',
+              consolidationPolicy: 'WhenEmptyOrUnderutilized',
               consolidateAfter: '5m',
               budgets: [{ nodes: '10%' }],
             },

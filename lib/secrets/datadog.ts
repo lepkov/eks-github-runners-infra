@@ -16,12 +16,25 @@ export function addDatadogSecret(scope: Construct, props: DatadogSecretProps) {
     return;
   }
 
+  const datadogNamespaceManifest = new KubernetesManifest(scope, 'DatadogNamespace', {
+    cluster,
+    manifest: [
+      {
+        apiVersion: 'v1',
+        kind: 'Namespace',
+        metadata: {
+          name: 'datadog',
+        },
+      },
+    ],
+  });
+
   const datadogSecretConfig = {
     apiVersion: 'v1',
     kind: 'Secret',
     metadata: {
       name: 'datadog-secret',
-      namespace: 'default',
+      namespace: 'datadog',
     },
     type: 'Opaque',
     stringData: {
@@ -29,8 +42,10 @@ export function addDatadogSecret(scope: Construct, props: DatadogSecretProps) {
     },
   };
 
-  new KubernetesManifest(scope, 'DatadogSecretProd', {
+  const datadogSecretManifest = new KubernetesManifest(scope, 'DatadogSecretProd', {
     cluster,
     manifest: [datadogSecretConfig],
   });
+
+  datadogSecretManifest.node.addDependency(datadogNamespaceManifest);
 }

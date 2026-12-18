@@ -9,8 +9,9 @@ no account IDs or bucket names are committed to this repository.
 
 1. AWS Billing console → Cost and Usage Reports → enable a **daily**
    report delivered to an S3 bucket you own (e.g. `cur-reports-<account>`),
-   `text/xlsx` or parquet, include resource IDs.
-2. Create a least-privilege IAM policy for Kubecost, e.g.:
+   `text/CSV` or Parquet, include resource IDs.
+2. Create a least-privilege IAM policy for Kubecost and attach it via **IRSA**
+   (preferred over static IAM access keys):
 
 ```json
 {
@@ -30,8 +31,8 @@ no account IDs or bucket names are committed to this repository.
 }
 ```
 
-3. Create the config secrets in-cluster (values never enter git). Kubecost
-   2.9 also requires a federated-store config secret
+3. If you cannot use IRSA, create the config secrets out-of-band (values never
+   enter git). Kubecost 2.9 also requires a federated-store config secret
    (`kubecost-federated-store`, key `config`, referenced from
    `helm/values/kubecost.yaml`):
 

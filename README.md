@@ -97,10 +97,10 @@ npx cdk deploy --all
    from the `default` NodePool (on-demand Graviton, consolidation enabled).
 
 To attach runners for your own repositories, customize and apply
-`examples/arc-runner-deployment.yaml`:
+`examples/arc-scale-set.yaml`:
 
 ```bash
-kubectl apply -f examples/arc-runner-deployment.yaml
+kubectl apply -f examples/arc-scale-set.yaml
 ```
 
 Individual stacks can be deployed separately, e.g. `npx cdk deploy EKS`,
@@ -154,9 +154,12 @@ Required keys fail fast at synth time when missing.
   are rendered into CloudFormation/CDK templates at deploy time. Treat the CDK
   context/templates as sensitive, rotate credentials regularly, and for
   production use consider injecting them via AWS Secrets Manager instead.
-- The ALB listener redirects HTTP to HTTPS, but **no 443 listener/certificate is
-  created by default** — add an ACM certificate and HTTPS listener in
-  `lib/network-stack.ts` (and point the target groups at it) to terminate TLS.
+- The ALB listener defaults to redirecting HTTP to HTTPS. When
+  `httpsCertificateArn` is set, **all** HTTP `:80` traffic redirects to the
+  HTTPS `:443` listener (`SslPolicy.RECOMMENDED_TLS`); when unset, HTTP
+  forwards directly as a demo-only default. Set `httpsCertificateArn` before
+  exposing any hostname publicly.
+- ALB drops invalid HTTP header fields (`dropInvalidHeaderFields: true`).
 - Worker nodes run with a scoped role (EKS worker/CNI/ECR-readonly, S3 limited
   to the screenshots bucket); the Karpenter controller role policies are
   tag-scoped to this cluster/nodepools — see `lib/iam/policies.ts`.
@@ -173,11 +176,13 @@ Required keys fail fast at synth time when missing.
   NodePool (capacity-type `spot` + `karpenter.sh/capacity-type` requirement)
   if you want interruption-driven savings — the interruption queue and
   EventBridge rules are already wired.
-- Helm chart versions are pinned in `lib/helm-stack.ts`; upgrade them
-  deliberately and re-run `scripts/validate.sh` plus a staging deploy.
+- Helm chart versions are pinned in `lib/versions.ts`; upgrade them
+  deliberately and re-run `npm run check:versions`, `scripts/helm-smoke.sh` and
+  a staging deploy.
 - Synthesizing requires AWS credentials: the VPC and the Route53 zone are
-  resolved via CDK context lookups. `npm run build` and `npm test` work offline;
-  full `cdk synth` needs an authenticated AWS account/region/VPC.
+  resolved via CDK context lookups. `npm run verify` works offline, and
+  `OFFLINE_SYNTH=true bash scripts/validate.sh` runs a CI-only offline synth
+  smoke (never deploy a template synthesized that way).
 
 ## Troubleshooting
 
@@ -230,8 +235,9 @@ cost visibility and an Istio mesh on the test data path — is tracked in
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run `npm run build`, `npm test`
-and `bash scripts/validate.sh` before opening a PR.
+Issues and pull requests are welcome. Please run `npm run verify`,
+`bash scripts/helm-smoke.sh` and `OFFLINE_SYNTH=true bash scripts/validate.sh`
+before opening a PR.
 
 ## License
 

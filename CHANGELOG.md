@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`docs/cost-management.md`), Istio 1.32.2 control plane with mesh config
   for the Healenium/Selenium data path (`manifests/istio/`).
 - Post-deploy `scripts/smoke-test.sh` and read-only `scripts/status.sh`.
+- Karpenter 1.7.0 (OCI) + ARC scale-set controller/runner 0.15.1 replacing
+  Cluster Autoscaler and legacy ARC 0.23.7 (including tag-scoped Karpenter
+  IAM, SQS interruption queue with EventBridge rules, and `healenium-smoke`
+  self-hosted workflow).
 
 ### Changed
 
@@ -27,10 +31,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   VPC/Route53 resolution is injectable for tests and offline synth
   (`offlineSynth=true`, CI-only). All chart/Kubernetes versions centralized
   in `lib/versions.ts` (guarded by `scripts/check-versions.mjs`).
-- Worker-node IAM scoped down (ECR read-only, action-scoped autoscaler
-  policy, screenshots-bucket-only S3); EKS control-plane logging enabled;
-  optional ACM HTTPS listener (`httpsCertificateArn`) and imported DB
-  credentials secret (`dbCredentialsSecretArn`).
+- Hardened AWS/CDK/Karpenter baseline: removed redundant
+  `ElasticLoadBalancingFullAccess` from LB Controller role, enforced IMDSv2
+  (hop limit 1) on Bastion LaunchTemplate and Karpenter `EC2NodeClass`,
+  scoped screenshots S3 bucket name to account/region and wired its ARN into
+  the node role, validated `awsAccount`/`dbPort`/`dbUsername` (SQL identifier
+  guard), fixed Karpenter v1 `EC2NodeClass`/`NodePool` schema and
+  `settings.interruptionQueue`, stopped HTTP forwarding when
+  `httpsCertificateArn` is set, enabled ALB `dropInvalidHeaderFields` and
+  `SslPolicy.RECOMMENDED_TLS`, fixed Datadog secret namespace and
+  `createNamespace: true` on workload Helm releases.
+- Hardened scripts, NetworkPolicies, GitOps ApplicationSet (`goTemplate: true`,
+  sync wave 25 for policies), and CI (pinned security scanner images,
+  SHA-256 verification for Kyverno CLI, ShellCheck, concurrency/timeouts,
+  PR trigger for secret/dependency scans).
 
 ## [1.0.0] - 2026-12-17
 

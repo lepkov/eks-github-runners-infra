@@ -1,6 +1,6 @@
 import { Stack, StackProps, CfnOutput, Duration } from 'aws-cdk-lib';
 import { Cluster, KubernetesVersion, EndpointAccess, AuthenticationMode, AwsAuth, ClusterLoggingTypes } from 'aws-cdk-lib/aws-eks';
-import { Role, PolicyStatement, Effect, AnyPrincipal, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { Role, PolicyStatement, Effect, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { Rule } from 'aws-cdk-lib/aws-events';
 import { SqsQueue } from 'aws-cdk-lib/aws-events-targets';
@@ -17,8 +17,12 @@ import { createNodegroupRole, createBastionHostRole } from './iam/roles';
 import { EnvironmentConfig, swapKubeCtlReadyBarrier } from './helpers';
 import { createBastionHostPolicy, createAlbServiceAccountPolicy, createKarpenterPolicies } from './iam/policies';
 
+const CLUSTER_NAME = 'eks';
+
 export interface EksStackProps extends StackProps {
   readonly config: EnvironmentConfig;
+  /** Screenshots bucket ARN granted to the worker-node IAM role. */
+  readonly screenshotsBucketArn: string;
   /** Pre-imported VPC (tests/CI). When omitted, resolved via context lookup,
    *  or via dummy attributes when config.offlineSynth is set. */
   readonly vpc?: IVpc;
@@ -63,8 +67,9 @@ export class EksStack extends Stack {
 
     // Karpenter interruption queue (name must equal the cluster name -
     // Karpenter derives the queue name from settings.clusterName).
+    // enforceSSL: true adds the aws:SecureTransport=false DENY policy automatically.
     const interruptionQueue = (this.karpenterInterruptionQueue = new Queue(this, 'KarpenterInterruptionQueue', {
-      queueName: 'eks',
+      queueName: CLUSTER_NAME,
       retentionPeriod: Duration.seconds(300),
       enforceSSL: true,
     }));
@@ -74,15 +79,6 @@ export class EksStack extends Stack {
         principals: [new ServicePrincipal('events.amazonaws.com'), new ServicePrincipal('sqs.amazonaws.com')],
         actions: ['sqs:SendMessage'],
         resources: [interruptionQueue.queueArn],
-      }),
-    );
-    interruptionQueue.addToResourcePolicy(
-      new PolicyStatement({
-        effect: Effect.DENY,
-        principals: [new AnyPrincipal()],
-        actions: ['sqs:*'],
-        resources: [interruptionQueue.queueArn],
-        conditions: { Bool: { 'aws:SecureTransport': 'false' } },
       }),
     );
     const interruptionRules: Array<[string, string, string]> = [
@@ -110,7 +106,7 @@ export class EksStack extends Stack {
       defaultCapacity: 0, // Number of EC2 instances in the cluster
       kubectlLayer: new KubectlV37Layer(this, 'KubectlLayer'),
       // Optional
-      clusterName: 'eks',
+      clusterName: CLUSTER_NAME,
       // Control-plane logs to CloudWatch (log groups are DESTROY-on-delete via
       // the aspect in bin/deploy.ts). Closes cdk-nag AwsSolutions-EKS2.
       clusterLogging: [
@@ -172,6 +168,7 @@ export class EksStack extends Stack {
       scope: this,
       id: 'eks-node-role',
       awsAuth: this.awsAuth,
+      screenshotsBucketArn: props.screenshotsBucketArn,
     });
 
     // AWS Load Balancer Controller Service Account with IAM policy
@@ -190,6 +187,6 @@ export class EksStack extends Stack {
       name: 'karpenter',
       namespace: 'kube-system',
     });
-    createKarpenterPolicies(karpenterServiceAccount.role, this.nodeGroupRole, 'eks', interruptionQueue.queueArn);
+    createKarpenterPolicies(karpenterServiceAccount.role, this.nodeGroupRole, CLUSTER_NAME, interruptionQueue.queueArn);
   }
 }

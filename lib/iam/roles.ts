@@ -6,10 +6,11 @@ export interface NodegroupRoleProps {
   scope: Construct;
   id: string;
   awsAuth: AwsAuth;
+  screenshotsBucketArn: string;
 }
 
 export function createNodegroupRole(props: NodegroupRoleProps): Role {
-  const { scope, id, awsAuth } = props;
+  const { scope, id, awsAuth, screenshotsBucketArn } = props;
 
   const nodegroupRole = new Role(scope, id, {
     assumedBy: new CompositePrincipal(new ServicePrincipal('ec2.amazonaws.com')),
@@ -38,14 +39,14 @@ export function createNodegroupRole(props: NodegroupRoleProps): Role {
     new PolicyStatement({
       effect: Effect.ALLOW,
       actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject', 's3:AbortMultipartUpload'],
-      resources: ['arn:aws:s3:::screenshots/*'],
+      resources: [`${screenshotsBucketArn}/*`],
     }),
   );
   nodegroupRole.addToPrincipalPolicy(
     new PolicyStatement({
       effect: Effect.ALLOW,
       actions: ['s3:ListBucket'],
-      resources: ['arn:aws:s3:::screenshots'],
+      resources: [screenshotsBucketArn],
     }),
   );
 

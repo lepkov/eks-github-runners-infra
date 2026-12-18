@@ -1,8 +1,9 @@
-# Healenium Application. Credentials/endpoint arrive via the generated,
-# git-ignored overlay helm/values/healenium.local.yaml (bootstrap script),
-# so no secret ever lands in git. Image Updater tracks the three Healenium
-# images by their existing values paths and writes new tags back to a
-# dedicated branch for review - platform controllers are never auto-updated.
+# Healenium Application. NOTE: Argo CD reads $values from Git, so a local
+# git-ignored helm/values/healenium.local.yaml will not exist in the cloned
+# repo. Before enabling in production, store overlays in a private config
+# repo or inject DB credentials via External Secrets Operator / SealedSecrets
+# (see docs/gitops.md). Image Updater tracks the three Healenium images and
+# writes new tags back for review; platform controllers are never auto-updated.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

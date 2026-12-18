@@ -1,5 +1,5 @@
 import { CfnOutput, RemovalPolicy, SecretValue, Duration, Stack, StackProps } from 'aws-cdk-lib';
-import { InstanceClass, InstanceSize, InstanceType, SubnetType, ISecurityGroup, SecurityGroup, Port, IVpc } from 'aws-cdk-lib/aws-ec2';
+import { InstanceClass, InstanceSize, InstanceType, SubnetType, ISecurityGroup, Port, IVpc } from 'aws-cdk-lib/aws-ec2';
 import {
   AuroraPostgresEngineVersion,
   ClusterInstance,
@@ -21,7 +21,6 @@ export interface DatabaseProps extends StackProps {
 
 export class DatabaseStack extends Stack {
   public readonly dbCluster: DatabaseCluster;
-  public readonly securityGroup: SecurityGroup;
   public readonly dbClusterEndpoint: string;
 
   constructor(scope: Construct, id: string, vpc: IVpc, props: DatabaseProps) {
@@ -102,15 +101,20 @@ export class DatabaseStack extends Stack {
       secret: this.dbCluster.secret ?? dbClusterCredentialsSecret,
     });
 
+    // Validate dbUsername even when callers construct DatabaseStack directly (defense in depth).
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(config.dbUsername)) {
+      throw new Error(`Invalid dbUsername: expected a valid PostgreSQL identifier`);
+    }
+
     // Create Healenium database schema and set permissions
     new Sql(this, 'DBSchema', {
       provider: sqlProvider,
       statement: `
-        CREATE SCHEMA IF NOT EXISTS healenium AUTHORIZATION ${config.dbUsername};
-        GRANT USAGE ON SCHEMA healenium TO ${config.dbUsername};
-        GRANT CREATE ON SCHEMA healenium TO ${config.dbUsername};
-        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${config.dbUsername};
-        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT USAGE ON SEQUENCES TO ${config.dbUsername};
+        CREATE SCHEMA IF NOT EXISTS healenium AUTHORIZATION "${config.dbUsername}";
+        GRANT USAGE ON SCHEMA healenium TO "${config.dbUsername}";
+        GRANT CREATE ON SCHEMA healenium TO "${config.dbUsername}";
+        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "${config.dbUsername}";
+        ALTER DEFAULT PRIVILEGES IN SCHEMA healenium GRANT USAGE ON SEQUENCES TO "${config.dbUsername}";
       `,
     });
 

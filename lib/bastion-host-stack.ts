@@ -39,22 +39,30 @@ export class BastionHostStack extends Stack {
       cpuType: AmazonLinuxCpuType.ARM_64,
     });
 
-    // Create user data script for Bastion Host configuration
+    // Create user data script for Bastion Host configuration (cloud-init runs as root).
     const userData = UserData.forLinux();
     userData.addCommands(
-      'sudo dnf install unzip git htop -y',
-      'sudo dnf remove awscli -y',
-      'curl "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip" -o "awscliv2.zip"',
-      'unzip awscliv2.zip',
-      'sudo ./aws/install',
-      `echo 'export PATH=/usr/local/bin:$PATH' >> ~/.bashrc && source ~/.bashrc`,
-      'curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/arm64/kubectl"',
+      'set -euo pipefail',
+      'dnf install -y unzip git htop postgresql16',
+      'dnf remove -y awscli || true',
+      'TMP_DIR="$(mktemp -d)"',
+      'trap \'rm -rf "$TMP_DIR"\' EXIT',
+      'cd "$TMP_DIR"',
+      'curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip" -o awscliv2.zip',
+      'unzip -q awscliv2.zip',
+      './aws/install',
+      'KUBECTL_VERSION="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"',
+      'curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/arm64/kubectl"',
+      'curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/arm64/kubectl.sha256"',
+      'echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check',
       'install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl',
-      'sudo dnf install postgresql16 -y',
-      'curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash',
+      'curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 -o get-helm-3.sh',
+      'chmod 0700 get-helm-3.sh',
+      './get-helm-3.sh',
+      `printf '%s\\n' 'export PATH="/usr/local/bin:$PATH"' > /etc/profile.d/local-bin.sh`,
     );
 
-    // Create Launch Template for Bastion Host
+    // Create Launch Template for Bastion Host (IMDSv2 enforced, hop limit 1)
     const launchTemplate = new LaunchTemplate(this, 'BastionHostLaunchTemplate', {
       launchTemplateName: 'bastion-host-lt',
       instanceType: InstanceType.of(InstanceClass.T4G, InstanceSize.SMALL),
@@ -62,6 +70,8 @@ export class BastionHostStack extends Stack {
       securityGroup: this.bastionHostSecurityGroup,
       role: props.bastionHostRole,
       userData: userData,
+      requireImdsv2: true,
+      httpPutResponseHopLimit: 1,
       blockDevices: [
         {
           deviceName: '/dev/xvda',

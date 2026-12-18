@@ -72,6 +72,14 @@ function getEnv(key: string, defaultValue?: string): string {
   return value;
 }
 
+function getValidatedEnv(key: string, pattern: RegExp, description: string, defaultValue?: string): string {
+  const value = getEnv(key, defaultValue);
+  if (!pattern.test(value)) {
+    throw new Error(`Invalid environment variable ${key}: expected ${description}`);
+  }
+  return value;
+}
+
 function getBoolFlag(key: string): boolean {
   const value = process.env[key];
   return value !== undefined && ['true', '1', 'yes'].includes(value.trim().toLowerCase());
@@ -79,8 +87,14 @@ function getBoolFlag(key: string): boolean {
 
 /* Loads and validates environment configuration */
 export function loadEnvironmentConfig(): EnvironmentConfig {
+  const dbPort = getValidatedEnv('dbPort', /^\d{1,5}$/, 'a TCP port number (1-65535)', '5432');
+  const parsedPort = Number(dbPort);
+  if (parsedPort < 1 || parsedPort > 65535) {
+    throw new Error(`Invalid environment variable dbPort: expected a TCP port number (1-65535)`);
+  }
+
   return {
-    awsAccount: getEnv('awsAccount'),
+    awsAccount: getValidatedEnv('awsAccount', /^\d{12}$/, 'a 12-digit AWS account ID'),
     awsRegion: getEnv('awsRegion'),
     envName: getEnv('envName'),
     envType: getEnv('envType', 'development'),
@@ -89,9 +103,10 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     sentinelOneSecret: process.env['sentinelOneSecret'],
     arcSecret: process.env['arcSecret'],
     dbName: getEnv('dbName'),
-    dbUsername: getEnv('dbUsername'),
+    // Validated as an unquoted PostgreSQL identifier to prevent SQL injection in DB schema bootstrap.
+    dbUsername: getValidatedEnv('dbUsername', /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/, 'a valid PostgreSQL identifier'),
     dbPassword: getEnv('dbPassword'),
-    dbPort: getEnv('dbPort', '5432'),
+    dbPort,
     pgAdminUsername: getEnv('pgAdminUsername'),
     route53zoneUrl: getEnv('route53zoneUrl'),
     arcGithubConfigUrl: process.env['arcGithubConfigUrl'] || undefined,

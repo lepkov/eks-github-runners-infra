@@ -3,9 +3,11 @@
 # synced by the same Application - Kubernetes NetworkPolicies are additive
 # (union of allows). Kyverno v1.20 dropped legacy generating policies, so
 # the defaults ship as plain manifests instead of a generate rule; the
-# kyverno-policies Application sync wave (10) runs after workload
-# namespaces exist (CreateNamespace by workload Applications, wave 20 -
-# re-sync converges once namespaces appear).
+# kyverno-policies Application sync wave (25) runs after workload
+# namespaces exist (CreateNamespace by workload Applications at wave 20).
+# NOTE: Before switching to enforcement with the ALB (IP target mode), add
+# VPC-CIDR ingress rules for ALB health checks/traffic on pgadmin:80,
+# hlm-proxy:8085 and hlm-backend:7878.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

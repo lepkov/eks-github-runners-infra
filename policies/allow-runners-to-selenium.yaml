@@ -1,7 +1,8 @@
 # Curated allows on top of the shipped default-deny (default-deny-networkpolicies.yaml):
-# ARC runner pods -> Selenium hub :4444, and Selenium nodes -> Healenium
-# proxy is covered by allow-healenium-internal (same-namespace is not this
-# direction; runners reach the hub, the hub does not call back).
+# - ARC runner pods -> Selenium hub :4444 and Healenium proxy :8085
+# - ARC listener/runners -> GitHub API / GHCR (:443)
+# - hlm-proxy -> Selenium hub :4444
+# - Selenium Grid internal hub/event-bus/node traffic (:4442-4444)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -16,6 +17,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: arc-runners
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: healenium
       ports:
         - protocol: TCP
           port: 4444
@@ -23,7 +27,42 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-runners-egress-selenium
+  name: allow-selenium-internal
+  namespace: selenium
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: selenium
+      ports:
+        - protocol: TCP
+          port: 4442
+        - protocol: TCP
+          port: 4443
+        - protocol: TCP
+          port: 4444
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: selenium
+      ports:
+        - protocol: TCP
+          port: 4442
+        - protocol: TCP
+          port: 4443
+        - protocol: TCP
+          port: 4444
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runners-egress
   namespace: arc-runners
 spec:
   podSelector: {}
@@ -37,3 +76,35 @@ spec:
       ports:
         - protocol: TCP
           port: 4444
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: healenium
+      ports:
+        - protocol: TCP
+          port: 8085
+    # Required for ARC listener and ephemeral runner jobs (GitHub API, GHCR, package registries).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runners-to-healenium-proxy
+  namespace: healenium
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: arc-runners
+      ports:
+        - protocol: TCP
+          port: 8085

@@ -22,9 +22,13 @@ workload Helm charts directly (legacy path, identical templates to v1.0.0).
 
 Why Healenium/pgAdmin/SentinelOne need overlays: their Helm values embed the
 Aurora endpoint and credentials, which CDK used to inject from `.env`.
-`scripts/bootstrap-argocd.sh` renders those values into git-ignored
-`helm/values/*.local.yaml` files — no secret ever enters git, and Argo CD
-reads the overlays from the same repo ref (`$values`).
+`scripts/bootstrap-argocd.sh` renders those values locally into git-ignored
+`helm/values/*.local.yaml` files (mode `0600`) so no secret enters this public
+repo. **Important:** Argo CD clones `$values` from Git, so local git-ignored
+files are **not** visible to Argo CD directly. Before syncing those three
+Applications in production, either push the overlays to a separate private
+config repository or replace them with External Secrets Operator /
+SealedSecrets / SOPS.
 
 ## Bootstrap (one time, after `cdk deploy` with gitopsEnabled=true)
 
@@ -49,7 +53,7 @@ Only the Healenium Application carries Image Updater annotations
 regex within their current major lines, written back via the custom
 `helm.image-name`/`helm.image-tag` paths (`hlmbackend.*`, `hlmproxy.*`,
 `imitator.*`). Platform controllers are excluded on purpose — they move by
-deliberate chart-version PRs (`lib/versions.ts` + Renovate).
+deliberate chart-version PRs (`lib/versions.ts` + `npm run check:versions`).
 
 A new Healenium tag therefore arrives as a git change that must pass CI
 (helm smoke, Kyverno tests) before Argo CD syncs it. Bumping across a major

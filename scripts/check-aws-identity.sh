@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Verifies the AWS credentials/profile/region used for CDK deployments.
 # Usage:
 #   AWS_PROFILE=my-profile AWS_REGION=us-east-1 bash scripts/check-aws-identity.sh

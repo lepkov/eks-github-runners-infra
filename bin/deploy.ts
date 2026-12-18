@@ -22,10 +22,16 @@ const env = { account: envConfig.awsAccount, region: envConfig.awsRegion };
 // Initialize CDK App
 const app = new App();
 
+// Deploy S3 Buckets Stack before EKS so the worker-node role references the bucket ARN directly.
+const s3Stack = new S3BucketsStack(app, 'S3', undefined, {
+  env,
+});
+
 // Deploy EKS Cluster Stack (imports the existing VPC via context lookup)
 const eksStack = new EksStack(app, 'EKS', {
   env,
   config: envConfig,
+  screenshotsBucketArn: s3Stack.screenshotsBucket.bucketArn,
 });
 
 // Deploy Bastion Host Stack
@@ -58,11 +64,6 @@ const helmsStack = new HelmDeploymentsStack(app, 'HelmDeployments', eksStack.clu
   config: envConfig,
   dbClusterEndpoint: databaseStack.dbClusterEndpoint,
   interruptionQueueName: eksStack.karpenterInterruptionQueue.queueName,
-});
-
-// Deploy S3 Buckets Stack
-new S3BucketsStack(app, 'S3', eksStack.vpc, {
-  env,
 });
 
 // Deploy Kubernetes Manifests Stack (TargetGroupBindings + Karpenter

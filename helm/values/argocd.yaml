@@ -9,7 +9,6 @@ server:
 configs:
   params:
     application.instanceLabelKey: argocd.argoproj.io/instance
-    server.enable.auth: 'false'
 controller:
   metrics:
     enabled: true

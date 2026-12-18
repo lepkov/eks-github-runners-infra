@@ -2,6 +2,7 @@ import { Stack, StackProps, Duration } from 'aws-cdk-lib';
 import { Cluster, HelmChart } from 'aws-cdk-lib/aws-eks';
 import { Construct } from 'constructs';
 import { readFileSync } from 'fs';
+import { join } from 'path';
 import { IVpc } from 'aws-cdk-lib/aws-ec2';
 import { load } from 'js-yaml';
 import { EnvironmentConfig } from './helpers';
@@ -28,9 +29,9 @@ export class HelmDeploymentsStack extends Stack {
 
     const config = props.config;
 
-    // Helper function to load Helm values from YAML files
+    // Helper function to load Helm values from YAML files (independent of CWD).
     const loadValues = (file: string): Record<string, unknown> =>
-      (load(readFileSync(`helm/values/${file}`, 'utf8')) ?? {}) as Record<string, unknown>;
+      (load(readFileSync(join(__dirname, '..', 'helm', 'values', file), 'utf8')) ?? {}) as Record<string, unknown>;
 
     // Deploy Cert Manager for certificate management
     const certManagerChart = new HelmChart(this, 'CertManagerChart', {
@@ -83,7 +84,7 @@ export class HelmDeploymentsStack extends Stack {
         ...loadValues('karpenter.yaml'),
         settings: {
           clusterName: cluster.clusterName,
-          interruptionQueueName: props.interruptionQueueName,
+          interruptionQueue: props.interruptionQueueName,
         },
       },
     });
@@ -210,7 +211,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.sentinelOne,
         release: 'sentinelone',
         namespace: 'sentinelone',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(5),
         values: {
@@ -239,7 +240,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.datadog,
         release: 'datadog',
         namespace: 'datadog',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(5),
         values: loadValues('datadog.yaml'),
@@ -255,7 +256,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.arcScaleSet,
         release: 'healenium',
         namespace: 'arc-runners',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(10),
         values: {
@@ -273,7 +274,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.healenium,
         release: 'healenium',
         namespace: 'healenium',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(10),
         values: {
@@ -300,7 +301,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.seleniumGrid,
         release: 'selenium-grid',
         namespace: 'selenium',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(5),
         values: loadValues('selenium-grid.yaml'),
@@ -315,7 +316,7 @@ export class HelmDeploymentsStack extends Stack {
         version: CHART_VERSIONS.pgadmin,
         release: 'pgadmin',
         namespace: 'pgadmin',
-        createNamespace: false,
+        createNamespace: true,
         wait: true,
         timeout: Duration.minutes(5),
         values: {
@@ -333,8 +334,8 @@ export class HelmDeploymentsStack extends Stack {
                   Group: 'Servers',
                   Username: config.dbUsername,
                   Host: props.dbClusterEndpoint,
-                  Port: config.dbPort,
-                  SSLMode: 'prefer',
+                  Port: Number(config.dbPort),
+                  SSLMode: 'require',
                   MaintenanceDB: 'postgres',
                 },
               },
@@ -346,6 +347,3 @@ export class HelmDeploymentsStack extends Stack {
     }
   }
 }
-
-/** Backward-compatible alias for the pre-refactor class name. */
-export const HelmsStack = HelmDeploymentsStack;

@@ -1,7 +1,10 @@
-# SentinelOne agent Application (optional integration). Site key arrives
-# via the generated, git-ignored overlay helm/values/sentinelone.local.yaml
-# (bootstrap script); cluster name is the literal clusterName from
-# lib/eks-stack.ts because Argo helm parameters are static strings here.
+# SentinelOne agent Application (optional integration).
+# NOTE: Argo CD reads $values from Git, so a local git-ignored
+# helm/values/sentinelone.local.yaml will not exist in the cloned repo.
+# Use a private config repo or External Secrets Operator / SealedSecrets
+# before syncing in production (see docs/gitops.md). Cluster name is the
+# literal clusterName from lib/eks-stack.ts because Argo helm parameters
+# are static strings here.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

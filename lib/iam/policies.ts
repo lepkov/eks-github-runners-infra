@@ -27,10 +27,8 @@ export function createBastionHostPolicy(scope: Construct, title: string): Manage
 }
 
 export function createAlbServiceAccountPolicy(serviceAccountRole: IRole): void {
-  // Attach the required IAM policy
-  serviceAccountRole.addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName('ElasticLoadBalancingFullAccess'));
-
-  // Official AWS Load Balancer Controller IAM policy: https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/main/docs/install/iam_policy.json
+  // Official AWS Load Balancer Controller IAM policy (least-privilege, no AWS *FullAccess managed policy):
+  // https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/main/docs/install/iam_policy.json
 
   // EC2 permissions for describing resources
   serviceAccountRole.addToPrincipalPolicy(

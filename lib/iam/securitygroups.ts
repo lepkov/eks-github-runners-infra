@@ -22,7 +22,7 @@ export function createALBSecurityGroup(scope: Construct, vpc: IVpc, title: strin
     vpc: vpc,
     allowAllOutbound: true,
     securityGroupName: title,
-    description: 'ALB security group to allow inbound HTTP',
+    description: 'ALB security group for public HTTP/HTTPS ingress',
   });
 
   // Allow inbound HTTP traffic from IPv4 and IPv6
