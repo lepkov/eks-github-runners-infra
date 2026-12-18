@@ -1,0 +1,35 @@
+# Example AutoscalingRunnerSet for your own repository (ARC scale-set API).
+# The scale-set controller chart creates the CRD; install this after the
+# cluster is up. Replace repoURL, secret name and sizing, then:
+#   kubectl apply -f examples/arc-scale-set.yaml
+# The referenced secret must exist in the same namespace with key
+# github_token (the CDK-created controller-manager secret in arc-runners
+# works if you keep the name).
+apiVersion: actions.github.com/v1alpha1
+kind: AutoscalingRunnerSet
+metadata:
+  name: example-repo
+  namespace: arc-runners
+spec:
+  githubConfigUrl: https://github.com/YOUR_GITHUB_ORG/YOUR_REPO
+  githubConfigSecret: controller-manager
+  maxRunners: 2
+  minRunners: 0
+  runnerGroup: default
+  template:
+    metadata:
+      labels:
+        node: main
+    spec:
+      nodeSelector:
+        node: main
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:latest
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: '2'
+              memory: 2Gi

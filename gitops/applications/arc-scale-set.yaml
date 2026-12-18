@@ -1,0 +1,35 @@
+# ARC AutoscalingRunnerSet Application (scale-set listener + ephemeral
+# runner template). The controller chart itself stays CDK-bootstrapped
+# (it owns the CRDs and cluster-scoped RBAC); this Application owns only
+# the scale set in arc-runners. The github token comes from the
+# pre-created controller-manager secret in arc-runners (CDK, from .env).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-scale-set
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: ci-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: '20'
+spec:
+  project: default
+  sources:
+    - repoURL: oci://ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: '0.15.1'
+      helm:
+        valueFiles:
+          - $values/helm/values/arc-scale-set.yaml
+    - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

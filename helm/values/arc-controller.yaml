@@ -1,0 +1,15 @@
+# ARC scale-set controller chart 0.15.1 values (OCI chart
+# gha-runner-scale-set-controller, release `arc` in arc-systems).
+# The chart creates the controller ServiceAccount (arc-gha-rs-controller)
+# and the AutoscalingRunnerSet CRDs; the runner scale set in
+# arc-scale-set.yaml references that account explicitly.
+replicaCount: 1
+image:
+  pullPolicy: IfNotPresent
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

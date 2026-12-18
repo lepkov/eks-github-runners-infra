@@ -64,6 +64,13 @@ synth output before adding suppressions — do not bulk-suppress):
    (Phase 2 roadmap) for any long-lived deployment.
 4. Argo CD/Kubecost UIs have no built-in authN here — bastion port-forward
    only, by design.
+5. ARC runner pods (`arc-runners`) run DinD (privileged sidecar by upstream
+   design) with the upstream `:latest` runner image; Kyverno audit flags
+   both — accepted for the runner namespace, revisit with
+   `containerMode: kubernetes` runners.
+6. Karpenter controller policies are tag-scoped to this cluster/nodepools
+   (upstream distillation in `lib/iam/policies.ts`); the two unscoped reads
+   (`pricing:GetProducts`, `iam:ListInstanceProfiles`) are upstream-required.
 
 ## Reporting
 

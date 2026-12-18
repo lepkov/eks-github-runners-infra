@@ -77,14 +77,14 @@ kubectl -n kubecost port-forward svc/<kubecost-service> 9099:80
 curl -s 'http://localhost:9099/model/allocations?window=7d&aggregate=namespace'
 
 # Runner cost (input for per-test-run estimate below)
-curl -s 'http://localhost:9099/model/allocations?window=7d&aggregate=namespace&filter=namespace:actions-runner-system'
+curl -s 'http://localhost:9099/model/allocations?window=7d&aggregate=namespace&filter=namespace:arc-runners'
 ```
 
 ## Monthly review template
 
 | Namespace                 | 7d cost (Kubecost) | Trend | Action                           |
 | ------------------------- | ------------------ | ----- | -------------------------------- |
-| actions-runner-system     |                    |       | runner pool sizing / spot review |
+| arc-runners               |                    |       | runner pool sizing / spot review |
 | healenium                 |                    |       | replica/resource right-sizing    |
 | selenium                  |                    |       | node pool idle time              |
 | kubecost + monitoring     |                    |       | overhead watch                   |
@@ -92,7 +92,7 @@ curl -s 'http://localhost:9099/model/allocations?window=7d&aggregate=namespace&f
 
 ## Per-test-run cost heuristic
 
-`cost-per-run ≈ (actions-runner-system allocation + selenium allocation) / workflow runs in period`
+`cost-per-run ≈ (arc-runners allocation + selenium allocation) / workflow runs in period`
 
 Document the run count source (GitHub Actions usage report) next to the
 number; treat the result as a trend metric, not billing-grade accounting.

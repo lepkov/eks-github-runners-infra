@@ -4,6 +4,8 @@
 ![Kubernetes](https://img.shields.io/badge/kubernetes-1.37-326ce5.svg)
 ![AWS CDK](https://img.shields.io/badge/aws--cdk-2.279-ff9900.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-83cd29.svg)
+[![CI](https://github.com/lepkov/eks-github-runners-infra/actions/workflows/ci.yml/badge.svg)](https://github.com/lepkov/eks-github-runners-infra/actions/workflows/ci.yml)
+[![Security](https://github.com/lepkov/eks-github-runners-infra/actions/workflows/security.yml/badge.svg)](https://github.com/lepkov/eks-github-runners-infra/actions/workflows/security.yml)
 
 AWS CDK (TypeScript) infrastructure that deploys a **private Amazon EKS cluster**
 running **GitHub Actions self-hosted runners (ARC)**, the **Healenium**
@@ -20,8 +22,8 @@ git-ignored `.env` file — see [Configuration](#configuration).
 
 ```mermaid
 flowchart TB
-    gh[GitHub workflow<br/>triggers runner job] --> arc[ARC controller<br/>actions-runner-system]
-    arc --> nodes[EKS worker nodes<br/>AL2023 ARM64 / Graviton<br/>Cluster Autoscaler 1-4]
+    gh[GitHub workflow<br/>triggers runner job] --> arc[ARC scale-set<br/>listener + ephemeral runners]
+    arc --> nodes[EKS worker nodes<br/>AL2023 ARM64 / Graviton<br/>Karpenter NodePool]
     nodes --> hlm[Healenium<br/>hlm-proxy + hlm-backend]
     nodes --> sel[Selenium Grid]
     hlm --> db[(Aurora PostgreSQL 18.6<br/>writer + reader)]
@@ -39,12 +41,11 @@ flowchart TB
 | `EKS`                                                                                                                   | EKS 1.37 cluster (private endpoint, KMS secrets encryption), aws-auth/access entries, VPC CNI / kube-proxy / CoreDNS / metrics-server add-ons, IAM roles for bastion & nodes, Load Balancer Controller service account, Kubernetes secrets for integrations |
 | `BastionHost`                                                                                                           | Single-instance ASG (AL2023 ARM64) with kubectl/AWS CLI/Helm/psql preinstalled; access via SSM Session Manager only                                                                                                                                         |
 | `DB`                                                                                                                    | Aurora PostgreSQL 18.6 cluster (Graviton, Performance Insights, encrypted, 7-day backups) + `healenium` schema bootstrap                                                                                                                                    |
-| `NodeGroup`                                                                                                             | Self-managed node group via launch template (EKS-optimized AL2023 ARM64 AMI from the AWS SSM public parameter), 1-4 nodes, Cluster Autoscaler ASG tags                                                                                                      |
 | `Network`                                                                                                               | Internet-facing ALB, target groups for pgAdmin / Healenium proxy / backend, host-header listener rules (`pgadmin.`, `hlm-proxy.`, `hlm.` subdomains of your zone), Route53 records                                                                          |
-| `HelmDeployments`                                                                                                       | Pinned Helm releases: Cluster Autoscaler 9.61.0, cert-manager v1.21.3, AWS Load Balancer Controller 3.8.0, Datadog 3.286.1, ARC 0.23.7, Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0, SentinelOne agent 26.3.1                                     |
+| `HelmDeployments`                                                                                                       | Pinned Helm releases: Karpenter 1.7.0, cert-manager v1.21.3, AWS Load Balancer Controller 3.8.0, Datadog 3.286.1, ARC scale-set controller/listener 0.15.1, Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0, SentinelOne agent 26.3.1                 |
 | Optional platform components (`gitopsEnabled` / `kyvernoEnabled` / `kubecostEnabled` / `istioEnabled`, all default off) | Argo CD 10.20.12 + Image Updater 1.5.3 (GitOps delivery, see `docs/gitops.md`), Kyverno 3.9.2 policies in `policies/`, Kubecost 2.9.7 (see `docs/cost-management.md`), Istio istiod/gateway 1.32.2 with mesh config in `manifests/istio/`                   |
 | `S3`                                                                                                                    | Private, SSL-enforced bucket for screenshots                                                                                                                                                                                                                |
-| `Manifests`                                                                                                             | `TargetGroupBinding` manifests wiring EKS Services to the ALB target groups                                                                                                                                                                                 |
+| `Manifests`                                                                                                             | `TargetGroupBinding` manifests wiring EKS Services to the ALB target groups, plus Karpenter `NodePool`/`EC2NodeClass` (Graviton, on-demand, consolidation)                                                                                                  |
 
 Healenium images are pinned to the upstream chart defaults
 (`hlm-backend 3.4.10`, `hlm-proxy 2.1.9`, `hlm-selector-imitator 1.6`).
@@ -56,7 +57,10 @@ not yet referenced by the upstream chart — bump the tags in
 
 1. **AWS account** with permissions for EKS, RDS/Aurora, EC2, ELB, Route53, IAM, KMS, S3.
 2. **Pre-existing VPC** with public and private subnets (NAT egress for private nodes)
-   and a **private Route53 hosted zone** for your domain.
+   and a **private Route53 hosted zone** for your domain. Karpenter discovers
+   subnets/security groups by tag: private subnets need
+   `karpenter.sh/discovery=<clusterName>` (e.g. `eks`) and the usual
+   `kubernetes.io/cluster/<clusterName>=owned` tag.
 3. **AWS CLI v2**, configured (`aws configure` or your SSO/profile setup).
 4. **Node.js >= 22** and npm.
 5. **Helm 3** and **kubectl** (used for the ARC example in `examples/`).
@@ -89,7 +93,8 @@ npx cdk deploy --all
 1. In the AWS Console open **Systems Manager → Session Manager** and start a
    session on the bastion host instance.
 2. On the bastion: `aws eks update-kubeconfig --name eks --region YOUR_REGION`
-3. `kubectl get nodes` — nodes are ARM64 and scale from 1 to 4 via Cluster Autoscaler.
+3. `kubectl get nodes` — nodes are ARM64 instances provisioned by Karpenter
+   from the `default` NodePool (on-demand Graviton, consolidation enabled).
 
 To attach runners for your own repositories, customize and apply
 `examples/arc-runner-deployment.yaml`:
@@ -122,15 +127,17 @@ Required keys fail fast at synth time when missing.
 
 ## Customization
 
-- **Node type / scaling:** `lib/node-group-stack.ts` (`InstanceClass.R8G`,
-  `InstanceSize.XLARGE2`, `minSize`/`maxSize`/`desiredSize`).
-- **Cluster name:** `clusterName: 'eks'` in `lib/eks-stack.ts`. The ASG
-  autoscaler tag in `lib/node-group-stack.ts` uses the same literal because
-  ASG tag keys cannot contain cross-stack tokens.
+- **Node type / scaling:** Karpenter `NodePool`/`EC2NodeClass` in
+  `lib/manifests-stack.ts` (instance families/sizes, capacity types, limits,
+  consolidation). Node AMIs resolve from the AWS SSM public parameter for
+  `EKS_KUBERNETES_VERSION` in `lib/versions.ts`.
+- **Cluster name:** `clusterName: 'eks'` in `lib/eks-stack.ts`. The Karpenter
+  interruption queue is named `eks` to match (Karpenter derives the queue
+  name from the cluster name).
 - **Kubernetes version:** bump `KubernetesVersion` in `lib/eks-stack.ts`,
-  `EKS_KUBERNETES_VERSION` in `lib/helpers/index.ts`, the
-  `@aws-cdk/lambda-layer-kubectl-vXX` package, and the Cluster Autoscaler
-  chart/app version together.
+  `EKS_KUBERNETES_VERSION` in `lib/versions.ts`, the
+  `@aws-cdk/lambda-layer-kubectl-vXX` package, and the Karpenter chart
+  version together.
 - **EKS add-ons:** versions are passed via CDK context
   (`eks-addon-vpc-cni-version`, `eks-addon-kube-proxy-version`,
   `eks-addon-coredns-version`, `eks-addon-metrics-server-version`);
@@ -150,15 +157,22 @@ Required keys fail fast at synth time when missing.
 - The ALB listener redirects HTTP to HTTPS, but **no 443 listener/certificate is
   created by default** — add an ACM certificate and HTTPS listener in
   `lib/network-stack.ts` (and point the target groups at it) to terminate TLS.
-- The worker node role uses broad AWS managed policies inherited from the
-  original deployment — review and scope them down before production use.
+- Worker nodes run with a scoped role (EKS worker/CNI/ECR-readonly, S3 limited
+  to the screenshots bucket); the Karpenter controller role policies are
+  tag-scoped to this cluster/nodepools — see `lib/iam/policies.ts`.
 
 ## Known limitations
 
-- ARC uses the legacy `actions-runner-controller` chart (0.23.7 /
-  `actions.summerwind.dev/v1alpha1` CRDs). The newer
-  `gha-runner-scale-set` based ARC is a separate controller and would require
-  a migration of the runner deployments.
+- ARC runs on runner scale sets (ephemeral runners, JIT-configured):
+  controller chart 0.15.1 in `arc-systems`, one `AutoscalingRunnerSet`
+  (`healenium`, labels `healenium/linux/arm64`) in `arc-runners`. Runner
+  pods use DinD (`containerMode: dind`), so the Kyverno
+  `restrict-workload-security` policy deliberately does not cover the
+  `arc-runners` namespace for privileged containers.
+- Karpenter is on-demand only in the shipped NodePool; add a spot
+  NodePool (capacity-type `spot` + `karpenter.sh/capacity-type` requirement)
+  if you want interruption-driven savings — the interruption queue and
+  EventBridge rules are already wired.
 - Helm chart versions are pinned in `lib/helm-stack.ts`; upgrade them
   deliberately and re-run `scripts/validate.sh` plus a staging deploy.
 - Synthesizing requires AWS credentials: the VPC and the Route53 zone are
@@ -170,14 +184,33 @@ Required keys fail fast at synth time when missing.
 - **Helm release stuck:** `kubectl get pods -A`, then
   `kubectl describe pod <pod> -n <namespace>`; CDK `HelmDeployments` stack
   events show the underlying `helm` invocation.
-- **No nodes / autoscaler not scaling:** check ASG tags contain
-  `k8s.io/cluster-autoscaler/enabled` and `k8s.io/cluster-autoscaler/eks`,
-  and that node labels include `node: main`.
+- **No nodes / Karpenter not scaling:** `kubectl get nodepools,ec2nodeclasses -A`,
+  then `kubectl describe nodepool default` — check subnet discovery tags
+  (`karpenter.sh/discovery=<clusterName>`) and that workloads carry
+  `node: main` (nodeSelector/labels in chart values and pool template).
 - **Database unreachable:** connect from the bastion host with
   `DB_CLUSTER_ENDPOINT=<writer-endpoint> bash scripts/test_db.sh`.
 - **Synth fails on lookups:** run `bash scripts/check-aws-identity.sh`, confirm
   `vpcId`/`awsRegion` in `.env`, and re-run `npx cdk synth EKS` to populate
   `cdk.context.json`.
+
+## Estimated running cost (approximate)
+
+Indicative on-demand prices (us-east-1 class, Dec 2026 list prices, rounded).
+Your account/region discounts, NAT data processing and usage will differ —
+reconcile with Kubecost/CUR (`docs/cost-management.md`):
+
+| Component                                          | 24/7 idle      | Notes                                                                          |
+| -------------------------------------------------- | -------------- | ------------------------------------------------------------------------------ |
+| EKS control plane + ALB                            | ~$90/mo        | $0.10/h cluster + $0.0225/h ALB + LCU                                          |
+| Worker nodes (Karpenter, 1x Graviton 2xlarge idle) | ~$380/mo       | Scales to 0-ish under consolidation when idle capacity allows; spot not priced |
+| Aurora (2x db.t4g.medium + storage/IO)             | ~$110/mo       | Writer + reader, Performance Insights                                          |
+| Bastion (t4g.small) + S3/KMS/logs                  | ~$15/mo        | Marginal at demo scale                                                         |
+| NAT gateway(s) in your existing VPC                | ~$35/mo + data | Not created by this repo; counted here for total-cost honesty                  |
+
+**≈ $550–650/mo** for a permanently-on idle setup. A one-evening demo
+(deploy → smoke → destroy, ~6 h) lands around **$10–20**. Karpenter
+consolidation and (future) spot NodePools are the main levers below idle.
 
 ## Cleanup
 

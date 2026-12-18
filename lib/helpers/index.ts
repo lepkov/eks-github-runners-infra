@@ -24,6 +24,9 @@ export interface EnvironmentConfig {
   readonly dbPort: string;
   readonly pgAdminUsername: string;
   readonly route53zoneUrl: string;
+  /** GitHub org/user/repo URL for the ARC scale set (githubConfigUrl).
+   *  Defaults to the values-file placeholder when unset. */
+  readonly arcGithubConfigUrl?: string;
   readonly dockerUsername?: string;
   readonly dockerPassword?: string;
   readonly dockerEmail?: string;
@@ -91,6 +94,7 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     dbPort: getEnv('dbPort', '5432'),
     pgAdminUsername: getEnv('pgAdminUsername'),
     route53zoneUrl: getEnv('route53zoneUrl'),
+    arcGithubConfigUrl: process.env['arcGithubConfigUrl'] || undefined,
     dockerUsername: process.env['dockerUsername'],
     dockerPassword: process.env['dockerPassword'],
     dockerEmail: process.env['dockerEmail'],

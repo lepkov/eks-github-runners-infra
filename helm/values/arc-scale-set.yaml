@@ -1,0 +1,36 @@
+# ARC AutoscalingRunnerSet chart 0.15.1 values (OCI chart
+# gha-runner-scale-set, release `healenium` in arc-runners).
+# githubConfigSecret as a plain string means "pre-defined secret": the
+# controller-manager secret (key github_token) is created by CDK from
+# arcSecret in .env - see lib/secrets/arc.ts. No token in these values.
+githubConfigUrl: https://github.com/lepkov
+githubConfigSecret: controller-manager
+scaleSetLabels:
+  - healenium
+  - linux
+  - arm64
+maxRunners: 4
+minRunners: 0
+containerMode:
+  type: dind
+controllerServiceAccount:
+  name: arc-gha-rs-controller
+  namespace: arc-systems
+template:
+  metadata:
+    labels:
+      node: main
+  spec:
+    nodeSelector:
+      node: main
+    imagePullSecrets:
+      - name: regcred
+    containers:
+      - name: runner
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi

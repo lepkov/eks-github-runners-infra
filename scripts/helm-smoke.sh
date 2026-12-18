@@ -44,13 +44,14 @@ smoke() {
   fi
 }
 
-smoke cluster-autoscaler autoscaler/cluster-autoscaler 9.61.0 helm/values/cluster-autoscaler.yaml \
-  --set autoDiscovery.clusterName=eks --set awsRegion=eu-west-1
+smoke karpenter oci://public.ecr.aws/karpenter/karpenter 1.7.0 helm/values/karpenter.yaml \
+  --set settings.clusterName=eks --set settings.interruptionQueueName=eks
+smoke arc-controller oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller 0.15.1 helm/values/arc-controller.yaml
+smoke arc-scale-set oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set 0.15.1 helm/values/arc-scale-set.yaml
 smoke cert-manager jetstack/cert-manager v1.21.3 helm/values/cert-manager.yaml
 smoke aws-load-balancer-controller eks/aws-load-balancer-controller 3.8.0 helm/values/lb-controller.yaml \
   --set clusterName=eks --set region=eu-west-1 --set vpcId=vpc-0123456789abcdef0
 smoke datadog datadog/datadog 3.286.1 helm/values/datadog.yaml
-smoke actions-runner arc/actions-runner-controller 0.23.7 helm/values/arc.yaml
 smoke healenium healenium/healenium 2.1.9 helm/values/healenium.yaml \
   --set postgresql.endpoint.address=db.example.com \
   --set postgresql.endpoint.port=5432 \

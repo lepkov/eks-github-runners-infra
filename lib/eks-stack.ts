@@ -1,6 +1,9 @@
-import { Stack, StackProps, CfnOutput } from 'aws-cdk-lib';
+import { Stack, StackProps, CfnOutput, Duration } from 'aws-cdk-lib';
 import { Cluster, KubernetesVersion, EndpointAccess, AuthenticationMode, AwsAuth, ClusterLoggingTypes } from 'aws-cdk-lib/aws-eks';
-import { Role } from 'aws-cdk-lib/aws-iam';
+import { Role, PolicyStatement, Effect, AnyPrincipal, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { Queue } from 'aws-cdk-lib/aws-sqs';
+import { Rule } from 'aws-cdk-lib/aws-events';
+import { SqsQueue } from 'aws-cdk-lib/aws-events-targets';
 import { KubectlV37Layer } from '@aws-cdk/lambda-layer-kubectl-v37';
 import { Key } from 'aws-cdk-lib/aws-kms';
 import { SubnetType, IVpc, Vpc } from 'aws-cdk-lib/aws-ec2';
@@ -12,7 +15,7 @@ import { addDatadogSecret } from './secrets/datadog';
 import { addDockerRegistrySecret } from './secrets/docker-hub';
 import { createNodegroupRole, createBastionHostRole } from './iam/roles';
 import { EnvironmentConfig, swapKubeCtlReadyBarrier } from './helpers';
-import { createBastionHostPolicy, createAlbServiceAccountPolicy } from './iam/policies';
+import { createBastionHostPolicy, createAlbServiceAccountPolicy, createKarpenterPolicies } from './iam/policies';
 
 export interface EksStackProps extends StackProps {
   readonly config: EnvironmentConfig;
@@ -28,6 +31,7 @@ export class EksStack extends Stack {
   public readonly bastionHostRole: Role;
   public readonly nodeGroupRole: Role;
   public readonly vpc: IVpc;
+  public readonly karpenterInterruptionQueue: Queue;
 
   constructor(scope: Construct, id: string, props: EksStackProps) {
     super(scope, id, props);
@@ -56,6 +60,43 @@ export class EksStack extends Stack {
       alias: 'alias/eks/healenium-eks',
       description: 'KMS key for EKS envelope encryption',
     });
+
+    // Karpenter interruption queue (name must equal the cluster name -
+    // Karpenter derives the queue name from settings.clusterName).
+    const interruptionQueue = (this.karpenterInterruptionQueue = new Queue(this, 'KarpenterInterruptionQueue', {
+      queueName: 'eks',
+      retentionPeriod: Duration.seconds(300),
+      enforceSSL: true,
+    }));
+    interruptionQueue.addToResourcePolicy(
+      new PolicyStatement({
+        effect: Effect.ALLOW,
+        principals: [new ServicePrincipal('events.amazonaws.com'), new ServicePrincipal('sqs.amazonaws.com')],
+        actions: ['sqs:SendMessage'],
+        resources: [interruptionQueue.queueArn],
+      }),
+    );
+    interruptionQueue.addToResourcePolicy(
+      new PolicyStatement({
+        effect: Effect.DENY,
+        principals: [new AnyPrincipal()],
+        actions: ['sqs:*'],
+        resources: [interruptionQueue.queueArn],
+        conditions: { Bool: { 'aws:SecureTransport': 'false' } },
+      }),
+    );
+    const interruptionRules: Array<[string, string, string]> = [
+      ['ScheduledChangeRule', 'aws.health', 'AWS Health Event'],
+      ['SpotInterruptionRule', 'aws.ec2', 'EC2 Spot Instance Interruption Warning'],
+      ['RebalanceRule', 'aws.ec2', 'EC2 Instance Rebalance Recommendation'],
+      ['InstanceStateChangeRule', 'aws.ec2', 'EC2 Instance State-change Notification'],
+      ['CapacityReservationInterruptionRule', 'aws.ec2', 'EC2 Capacity Reservation Instance Interruption Warning'],
+    ];
+    for (const [ruleId, source, detailType] of interruptionRules) {
+      new Rule(this, ruleId, {
+        eventPattern: { source: [source], detailType: [detailType] },
+      }).addTarget(new SqsQueue(interruptionQueue));
+    }
 
     // Bastion Host IAM Policy and Role
     const bastionHostPolicy = createBastionHostPolicy(this, 'bastion-mp');
@@ -141,5 +182,14 @@ export class EksStack extends Stack {
 
     // Attach the required IAM policy
     createAlbServiceAccountPolicy(albServiceAccount.role);
+
+    // Karpenter controller service account (IRSA). The chart runs with
+    // serviceAccount.create=false and this pre-created account; node
+    // instances use nodeGroupRole via the EC2NodeClass role field.
+    const karpenterServiceAccount = this.cluster.addServiceAccount('KarpenterControllerServiceAccount', {
+      name: 'karpenter',
+      namespace: 'kube-system',
+    });
+    createKarpenterPolicies(karpenterServiceAccount.role, this.nodeGroupRole, 'eks', interruptionQueue.queueArn);
   }
 }

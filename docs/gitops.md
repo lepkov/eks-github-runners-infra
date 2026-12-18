@@ -5,19 +5,20 @@ workload Helm charts directly (legacy path, identical templates to v1.0.0).
 
 ## Ownership matrix
 
-| Component                                       | CDK mode (default)       | GitOps mode                                           |
-| ----------------------------------------------- | ------------------------ | ----------------------------------------------------- |
-| EKS cluster, IAM, add-ons                       | CDK (`EKS` stack)        | CDK (unchanged)                                       |
-| ALB / Route53 / target groups                   | CDK (`Network`)          | CDK (unchanged)                                       |
-| Cluster Autoscaler, cert-manager, LB Controller | CDK (`HelmDeployments`)  | CDK bootstrap (unchanged)                             |
-| Argo CD + Image Updater                         | —                        | CDK bootstrap charts                                  |
-| ARC controller, Selenium Grid                   | CDK                      | Argo CD (`gitops/applications/workloads.yaml`)        |
-| Healenium, pgAdmin, SentinelOne                 | CDK                      | Argo CD with generated `*.local.yaml` overlays        |
-| Datadog                                         | CDK                      | Argo CD (secret pre-created by CDK)                   |
-| Kyverno control plane                           | CDK if `kyvernoEnabled`  | CDK if `kyvernoEnabled`; policies via Argo            |
-| Kyverno policies + NetworkPolicies              | —                        | Argo CD (`policies/`)                                 |
-| Kubecost                                        | CDK if `kubecostEnabled` | CDK if `kubecostEnabled` (cost plane stays CDK-owned) |
-| Istio control plane                             | CDK if `istioEnabled`    | CDK if `istioEnabled`; mesh CRs via Argo              |
+| Component                               | CDK mode (default)       | GitOps mode                                           |
+| --------------------------------------- | ------------------------ | ----------------------------------------------------- |
+| EKS cluster, IAM, add-ons               | CDK (`EKS` stack)        | CDK (unchanged)                                       |
+| ALB / Route53 / target groups           | CDK (`Network`)          | CDK (unchanged)                                       |
+| Karpenter, cert-manager, LB Controller  | CDK (`HelmDeployments`)  | CDK bootstrap (unchanged)                             |
+| Argo CD + Image Updater                 | —                        | CDK bootstrap charts                                  |
+| ARC scale-set controller (CRDs/RBAC)    | CDK bootstrap            | CDK bootstrap (unchanged, owns CRDs)                  |
+| ARC AutoscalingRunnerSet, Selenium Grid | CDK                      | Argo CD (`arc-scale-set.yaml`, `workloads.yaml`)      |
+| Healenium, pgAdmin, SentinelOne         | CDK                      | Argo CD with generated `*.local.yaml` overlays        |
+| Datadog                                 | CDK                      | Argo CD (secret pre-created by CDK)                   |
+| Kyverno control plane                   | CDK if `kyvernoEnabled`  | CDK if `kyvernoEnabled`; policies via Argo            |
+| Kyverno policies + NetworkPolicies      | —                        | Argo CD (`policies/`)                                 |
+| Kubecost                                | CDK if `kubecostEnabled` | CDK if `kubecostEnabled` (cost plane stays CDK-owned) |
+| Istio control plane                     | CDK if `istioEnabled`    | CDK if `istioEnabled`; mesh CRs via Argo              |
 
 Why Healenium/pgAdmin/SentinelOne need overlays: their Helm values embed the
 Aurora endpoint and credentials, which CDK used to inject from `.env`.

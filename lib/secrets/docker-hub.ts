@@ -20,7 +20,7 @@ export function addDockerRegistrySecret(scope: Construct, props: DockerSecretPro
     kind: 'Secret',
     metadata: {
       name: 'regcred',
-      namespace: 'actions-runner-system',
+      namespace: 'arc-runners',
     },
     type: 'kubernetes.io/dockerconfigjson',
     data: {

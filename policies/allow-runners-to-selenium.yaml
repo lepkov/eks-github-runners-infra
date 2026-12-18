@@ -15,7 +15,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: actions-runner-system
+              kubernetes.io/metadata.name: arc-runners
       ports:
         - protocol: TCP
           port: 4444
@@ -24,7 +24,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-runners-egress-selenium
-  namespace: actions-runner-system
+  namespace: arc-runners
 spec:
   podSelector: {}
   policyTypes:

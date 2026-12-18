@@ -12,7 +12,7 @@ cost-visible test infrastructure**.
    rollback/kill switch. If none of those exist, the component is not added.
 2. **CDK owns AWS and bootstrap; GitOps owns cluster applications.**
    CDK keeps creating the EKS cluster, IAM, ALB/Route53 wiring and the
-   bootstrap set (Load Balancer Controller, Cluster Autoscaler, Argo CD root).
+   bootstrap set (Load Balancer Controller, Karpenter, ARC controller, Argo CD root).
    Everything else progressively moves to Argo CD Applications in git.
 3. **Audit before enforce** for every new policy/mesh feature: report first,
    flip to enforce only after a clean audit on a real deploy.
@@ -25,9 +25,11 @@ cost-visible test infrastructure**.
    `environment`, `owner`, `cost-center` labels are required by Kyverno,
    consumed by Kubecost allocations and referenced by Istio policies.
 
-Baseline today (v1.0.0): EKS 1.37, Aurora PostgreSQL 18.6, CDK-deployed Helm
-releases (ARC 0.23.7, Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0,
-optional Datadog/SentinelOne), bastion via SSM.
+Baseline today (post-v1.0.0, code-only): EKS 1.37, Aurora PostgreSQL 18.6,
+Karpenter-provisioned Graviton nodes, ARC runner scale sets, CDK-deployed Helm
+releases (Healenium 2.1.9, Selenium Grid 0.66.0, pgAdmin 1.72.0,
+optional Datadog/SentinelOne), bastion via SSM. (v1.0.0 shipped legacy ARC
+0.23.7 + Cluster Autoscaler — see CHANGELOG.)
 
 ---
 
@@ -178,7 +180,7 @@ Snapshot to pin: `kubecost/cost-analyzer` chart 2.9.7.
 
 - Kubecost (with its bundled Prometheus, 7-day retention, sized requests)
   computes allocations from the Phase 4 labels: cost split by namespace
-  (`healenium`, `selenium`, `actions-runner-system`, `pgadmin`) and by
+  (`healenium`, `selenium`, `arc-runners`, `pgadmin`) and by
   `app`/`cost-center`.
 - **AWS CUR integration is configuration, not a repo secret:** a runbook in
   `docs/cost-management.md` covers enabling CUR to S3 and a least-privilege
@@ -188,7 +190,7 @@ Snapshot to pin: `kubecost/cost-analyzer` chart 2.9.7.
   shows cluster-scope costs only (stated honestly in the UI runbook).
 - **Decisions it feeds:** monthly cost review ritual (template in the same
   runbook), Graviton-vs-x86 node cost comparison after the Phase 1 AMI move,
-  and a per-test-run cost estimate: `actions-runner-system` allocation ÷
+  and a per-test-run cost estimate: `arc-runners` allocation ÷
   workflow runs in the period (documented heuristic, numbers from the
   owner's account only — no real account data in git).
 
@@ -248,11 +250,16 @@ Healenium healing flow succeeds end-to-end, and `istioctl analyze` is clean.
 
 ## Phase 7 — Platform differentiators (1–2 days, after GitOps)
 
-1. ARC scale-set migration (ephemeral, JIT-configured runners) as a new
-   Argo Application next to the legacy controller; legacy removed only after
-   a green canary workflow. Kyverno image/resource policies apply from day one.
-2. Karpenter evaluated via ADR + prototype branch against Cluster Autoscaler
-   (cost, consolidation, upgrade risk) — no blind migration.
+1. ARC scale-set migration — **implemented (code-only, Dec 2026)**: legacy
+   `actions-runner-controller` chart and `RunnerDeployment` CRDs removed;
+   scale-set controller (CDK bootstrap) + `AutoscalingRunnerSet` with
+   ephemeral DinD runners (CDK path or Argo Application). Live canary on a
+   real cluster still pending first deploy.
+2. Karpenter — **implemented (code-only, Dec 2026)**: Cluster Autoscaler and
+   the ASG node-group stack replaced by Karpenter (OCI chart 1.7.0,
+   tag-scoped IAM policies, interruption queue/EventBridge rules,
+   `NodePool`/`EC2NodeClass` in `lib/manifests-stack.ts`). Spot NodePool and
+   live cost comparison remain follow-ups.
 3. Post-deploy smoke script + cost/policy/mesh status summarized in one
    `make`-free `scripts/status.sh` (Argo sync, PolicyReports, Kubecost
    allocation query, istioctl analyze).

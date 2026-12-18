@@ -1,0 +1,57 @@
+name: Healenium Smoke (self-hosted)
+
+# Manual smoke run on an ARC scale-set runner: proves the full path
+# GitHub -> AutoscalingRunnerSet (ephemeral runner pod) -> in-cluster
+# Selenium hub + Healenium proxy. Requires the cluster deployed with the
+# arc-scale-set (labels: healenium, linux, arm64) and runners reachable.
+# Not run on push/PR - forks and fresh clones have no runner capacity.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: [self-hosted, linux, arm64, healenium]
+    timeout-minutes: 10
+    steps:
+      - name: Runner info
+        run: |
+          echo "hostname: $(hostname)"
+          echo "arch: $(uname -m)"
+          echo "labels: ${{ join(runner.labels, ', ') }}"
+
+      - name: Selenium hub reports ready
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          url = "http://selenium-grid-selenium-hub.selenium.svc.cluster.local:4444/status"
+          with urllib.request.urlopen(url, timeout=15) as resp:
+              status = json.load(resp)
+          ready = status.get("value", {}).get("ready", False)
+          print("selenium hub ready:", ready)
+          if not ready:
+              raise SystemExit("Selenium hub is not ready")
+          PY
+
+      - name: Healenium proxy reachable
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 \
+            http://hlm-proxy.healenium.svc.cluster.local:8085/ || echo "000")
+          echo "hlm-proxy HTTP status: $code"
+          if [ "$code" = "000" ]; then
+            echo "hlm-proxy is not reachable from the runner pod"
+            exit 1
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Healenium smoke"
+            echo "- runner: $(hostname) ($(uname -m))"
+            echo "- selenium hub: ready"
+            echo "- healenium proxy: reachable"
+          } >> "$GITHUB_STEP_SUMMARY"

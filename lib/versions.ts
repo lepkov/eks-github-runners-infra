@@ -4,7 +4,7 @@
  * Keep these three in sync when bumping the Kubernetes minor:
  *  - EKS_KUBERNETES_VERSION (cluster version + EKS-optimized AMI SSM path)
  *  - @aws-cdk/lambda-layer-kubectl-vXX package (lib/eks-stack.ts)
- *  - cluster-autoscaler chart/app version (app version tracks the K8s minor)
+ *  - karpenter chart version (check its K8s compatibility for the minor)
  *
  * `scripts/check-versions.mjs` fails CI when the README version table
  * drifts from this file.
@@ -12,11 +12,12 @@
 export const EKS_KUBERNETES_VERSION = '1.37';
 
 export const CHART_VERSIONS = {
-  clusterAutoscaler: '9.61.0',
+  karpenter: '1.7.0',
   certManager: 'v1.21.3',
   awsLoadBalancerController: '3.8.0',
   datadog: '3.286.1',
-  actionsRunnerController: '0.23.7',
+  arcScaleSetController: '0.15.1',
+  arcScaleSet: '0.15.1',
   healenium: '2.1.9',
   seleniumGrid: '0.66.0',
   pgadmin: '1.72.0',

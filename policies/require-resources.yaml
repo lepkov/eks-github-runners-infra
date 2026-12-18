@@ -19,7 +19,7 @@ spec:
                 - healenium
                 - selenium
                 - pgadmin
-                - actions-runner-system
+                - arc-runners
       validate:
         message: 'containers must set resources.requests/limits cpu+memory.'
         foreach:
@@ -42,7 +42,7 @@ spec:
                 - healenium
                 - selenium
                 - pgadmin
-                - actions-runner-system
+                - arc-runners
       validate:
         message: 'initContainers must set resources.requests/limits cpu+memory.'
         foreach:

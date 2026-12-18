@@ -32,7 +32,7 @@ export function addArcSecret(scope: Construct, props: ArcSecretProps) {
     kind: 'Secret',
     metadata: {
       name: 'controller-manager',
-      namespace: 'actions-runner-system',
+      namespace: 'arc-runners',
     },
     type: 'Opaque',
     stringData: {

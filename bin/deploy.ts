@@ -6,7 +6,6 @@ import { EksStack } from '../lib/eks-stack';
 import { HelmDeploymentsStack } from '../lib/helm-stack';
 import { ManifestsStack } from '../lib/manifests-stack';
 import { NetworkStack } from '../lib/network-stack';
-import { NodeGroupStack } from '../lib/node-group-stack';
 import { S3BucketsStack } from '../lib/s3-stack';
 import { Tags, RemovalPolicy, Aspects, IAspect, Validations } from 'aws-cdk-lib';
 import { LogGroup } from 'aws-cdk-lib/aws-logs';
@@ -43,11 +42,9 @@ const databaseStack = new DatabaseStack(app, 'DB', eksStack.vpc, {
   bastionHostSecurityGroup: bastionHostStack.bastionHostSecurityGroup,
 });
 
-// Deploy EKS Node Group Stack
-new NodeGroupStack(app, 'NodeGroup', eksStack.cluster, eksStack.vpc, {
-  env,
-  nodeGroupRole: eksStack.nodeGroupRole,
-});
+// Karpenter (deployed by the HelmDeployments stack) provisions nodes from
+// the NodePool/EC2NodeClass manifests in ManifestsStack - there is no
+// separate node-group stack anymore.
 
 // Deploy Network Stack (ALB, Route53)
 const networkStack = new NetworkStack(app, 'Network', eksStack.cluster, eksStack.vpc, {
@@ -56,10 +53,11 @@ const networkStack = new NetworkStack(app, 'Network', eksStack.cluster, eksStack
 });
 
 // Deploy Helm Charts Stack
-new HelmDeploymentsStack(app, 'HelmDeployments', eksStack.cluster, eksStack.vpc, {
+const helmsStack = new HelmDeploymentsStack(app, 'HelmDeployments', eksStack.cluster, eksStack.vpc, {
   env,
   config: envConfig,
   dbClusterEndpoint: databaseStack.dbClusterEndpoint,
+  interruptionQueueName: eksStack.karpenterInterruptionQueue.queueName,
 });
 
 // Deploy S3 Buckets Stack
@@ -67,13 +65,18 @@ new S3BucketsStack(app, 'S3', eksStack.vpc, {
   env,
 });
 
-// Deploy Kubernetes Manifests Stack (TargetGroupBindings)
-new ManifestsStack(app, 'Manifests', eksStack.cluster, eksStack.vpc, {
+// Deploy Kubernetes Manifests Stack (TargetGroupBindings + Karpenter
+// NodePool/EC2NodeClass). Depends on HelmDeployments so the Karpenter and
+// elbv2 CRDs exist before these manifests apply.
+const manifestsStack = new ManifestsStack(app, 'Manifests', eksStack.cluster, eksStack.vpc, {
   env,
   pgAdminTargetGroupArn: networkStack.pgAdminTargetGroupArn,
   hlmProxyTargetGroupArn: networkStack.hlmProxyTargetGroupArn,
   hlmBackendTargetGroupArn: networkStack.hlmBackendTargetGroupArn,
+  nodeRoleName: eksStack.nodeGroupRole.roleName,
+  clusterName: eksStack.cluster.clusterName,
 });
+manifestsStack.node.addDependency(helmsStack);
 
 // Aspect to apply RemovalPolicy.DESTROY to all LogGroups across the application
 class LogGroupRemovalPolicyAspect implements IAspect {

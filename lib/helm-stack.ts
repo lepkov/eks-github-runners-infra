@@ -10,6 +10,7 @@ import { CHART_VERSIONS } from './versions';
 interface HelmStackProps extends StackProps {
   readonly config: EnvironmentConfig;
   readonly dbClusterEndpoint: string;
+  readonly interruptionQueueName: string;
 }
 
 /**
@@ -30,26 +31,6 @@ export class HelmDeploymentsStack extends Stack {
     // Helper function to load Helm values from YAML files
     const loadValues = (file: string): Record<string, unknown> =>
       (load(readFileSync(`helm/values/${file}`, 'utf8')) ?? {}) as Record<string, unknown>;
-
-    // Deploy Cluster Autoscaler for automatic node scaling
-    const clusterAutoscalerChart = new HelmChart(this, 'ClusterAutoscalerChart', {
-      cluster,
-      chart: 'cluster-autoscaler',
-      repository: 'https://kubernetes.github.io/autoscaler',
-      version: CHART_VERSIONS.clusterAutoscaler,
-      release: 'cluster-autoscaler',
-      namespace: 'kube-system',
-      createNamespace: false,
-      values: {
-        ...loadValues('cluster-autoscaler.yaml'),
-        awsRegion: this.region,
-        autoDiscovery: {
-          clusterName: cluster.clusterName,
-          tags: ['k8s.io/cluster-autoscaler/enabled', `k8s.io/cluster-autoscaler/${cluster.clusterName}`],
-        },
-      },
-    });
-    void clusterAutoscalerChart;
 
     // Deploy Cert Manager for certificate management
     const certManagerChart = new HelmChart(this, 'CertManagerChart', {
@@ -84,6 +65,45 @@ export class HelmDeploymentsStack extends Stack {
       },
     });
     loadBalancerControllerChart.node.addDependency(certManagerChart);
+
+    // Deploy Karpenter for node autoscaling (replaces Cluster Autoscaler;
+    // NodePool/EC2NodeClass manifests live in ManifestsStack). The IAM role
+    // is pre-created in the EKS stack and bound via the karpenter SA.
+    const karpenterChart = new HelmChart(this, 'KarpenterChart', {
+      cluster,
+      chart: 'karpenter',
+      repository: 'oci://public.ecr.aws/karpenter',
+      version: CHART_VERSIONS.karpenter,
+      release: 'karpenter',
+      namespace: 'kube-system',
+      createNamespace: false,
+      wait: true,
+      timeout: Duration.minutes(10),
+      values: {
+        ...loadValues('karpenter.yaml'),
+        settings: {
+          clusterName: cluster.clusterName,
+          interruptionQueueName: props.interruptionQueueName,
+        },
+      },
+    });
+    karpenterChart.node.addDependency(certManagerChart);
+
+    // Deploy the ARC scale-set controller (bootstrap in both delivery modes;
+    // the AutoscalingRunnerSet itself is a workload release below / GitOps).
+    const arcControllerChart = new HelmChart(this, 'ArcControllerChart', {
+      cluster,
+      chart: 'gha-runner-scale-set-controller',
+      repository: 'oci://ghcr.io/actions/actions-runner-controller-charts',
+      version: CHART_VERSIONS.arcScaleSetController,
+      release: 'arc',
+      namespace: 'arc-systems',
+      createNamespace: true,
+      wait: true,
+      timeout: Duration.minutes(10),
+      values: loadValues('arc-controller.yaml'),
+    });
+    arcControllerChart.node.addDependency(loadBalancerControllerChart);
 
     if (config.gitopsEnabled) {
       // GitOps bootstrap: Argo CD owns workload releases from here on.
@@ -226,20 +246,24 @@ export class HelmDeploymentsStack extends Stack {
       });
       datadogChart.node.addDependency(loadBalancerControllerChart);
 
-      // GitHub Actions Self-Hosted Runner controller
-      const actionsRunnerChart = new HelmChart(this, 'ActionsRunnerChart', {
+      // GitHub Actions runner scale set (ephemeral runners via the listener;
+      // the controller-manager secret is pre-created by the EKS stack).
+      const arcScaleSetChart = new HelmChart(this, 'ArcScaleSetChart', {
         cluster,
-        chart: 'actions-runner-controller',
-        repository: 'https://actions-runner-controller.github.io/actions-runner-controller',
-        version: CHART_VERSIONS.actionsRunnerController,
-        release: 'actions-runner',
-        namespace: 'actions-runner-system',
+        chart: 'gha-runner-scale-set',
+        repository: 'oci://ghcr.io/actions/actions-runner-controller-charts',
+        version: CHART_VERSIONS.arcScaleSet,
+        release: 'healenium',
+        namespace: 'arc-runners',
         createNamespace: false,
         wait: true,
-        timeout: Duration.minutes(5),
-        values: loadValues('arc.yaml'),
+        timeout: Duration.minutes(10),
+        values: {
+          ...loadValues('arc-scale-set.yaml'),
+          ...(config.arcGithubConfigUrl ? { githubConfigUrl: config.arcGithubConfigUrl } : {}),
+        },
       });
-      actionsRunnerChart.node.addDependency(loadBalancerControllerChart);
+      arcScaleSetChart.node.addDependency(arcControllerChart);
 
       // Deploy Healenium
       const healeniumChart = new HelmChart(this, 'HealeniumChart', {

@@ -18,13 +18,6 @@ spec:
             valuesFile: helm/values/selenium-grid.yaml
             namespace: selenium
             wave: '20'
-          - name: actions-runner-controller
-            chart: actions-runner-controller
-            repoURL: https://actions-runner-controller.github.io/actions-runner-controller
-            version: '0.23.7'
-            valuesFile: helm/values/arc.yaml
-            namespace: actions-runner-system
-            wave: '20'
   template:
     metadata:
       name: '{{ .name }}'

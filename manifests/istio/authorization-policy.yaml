@@ -28,7 +28,7 @@ spec:
   rules:
     - from:
         - namespaces:
-            - actions-runner-system
+            - arc-runners
       to:
         - operation:
             ports:

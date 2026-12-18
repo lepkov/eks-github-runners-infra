@@ -29,7 +29,7 @@ fi
 echo "== Argo CD (gitopsEnabled=${gitopsEnabled:-false}) =="
 if [ "${gitopsEnabled:-false}" = "true" ]; then
   if command -v argocd >/dev/null; then
-    for app in platform healenium selenium-grid actions-runner-controller pgadmin; do
+    for app in platform healenium selenium-grid arc-scale-set pgadmin; do
       if argocd app wait "$app" --sync --health --timeout 300 >/dev/null 2>&1; then
         pass "argocd app $app synced+healthy"
       else

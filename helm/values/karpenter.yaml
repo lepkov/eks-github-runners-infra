@@ -1,0 +1,15 @@
+# Karpenter chart 1.7.0 (OCI: oci://public.ecr.aws/karpenter) values.
+# settings.clusterName and settings.interruptionQueueName are injected by
+# lib/helm-stack.ts. The service account is pre-created in the EKS stack
+# with the Karpenter IRSA role (lib/iam/policies.ts).
+serviceAccount:
+  create: false
+  name: karpenter
+replicaCount: 1
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 2Gi

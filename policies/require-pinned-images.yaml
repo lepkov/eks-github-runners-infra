@@ -21,7 +21,7 @@ spec:
                 - healenium
                 - selenium
                 - pgadmin
-                - actions-runner-system
+                - arc-runners
       validate:
         message: 'Every container image must carry an explicit tag or digest (no implicit :latest).'
         anyPattern:
@@ -41,7 +41,7 @@ spec:
                 - healenium
                 - selenium
                 - pgadmin
-                - actions-runner-system
+                - arc-runners
       validate:
         foreach:
           - list: request.object.spec.containers

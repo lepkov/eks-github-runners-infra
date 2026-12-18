@@ -30,26 +30,8 @@ export function createNodegroupRole(props: NodegroupRoleProps): Role {
     nodegroupRole.addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName));
   });
 
-  // Cluster Autoscaler (kube-system service account has no IRSA role in this
-  // design, so it acts through the node role): action-scoped ASG policy.
-  // Reference: https://github.com/kubernetes-sigs/cluster-autoscaler
-  nodegroupRole.addToPrincipalPolicy(
-    new PolicyStatement({
-      effect: Effect.ALLOW,
-      actions: [
-        'autoscaling:DescribeAutoScalingGroups',
-        'autoscaling:DescribeAutoScalingInstances',
-        'autoscaling:DescribeLaunchConfigurations',
-        'autoscaling:DescribeTags',
-        'autoscaling:SetDesiredCapacity',
-        'autoscaling:TerminateInstanceInAutoScalingGroup',
-        'autoscaling:UpdateAutoScalingGroup',
-        'ec2:DescribeLaunchTemplateVersions',
-        'ec2:DescribeInstanceTypes',
-      ],
-      resources: ['*'],
-    }),
-  );
+  // Node scaling is Karpenter's job (controller role in lib/iam/policies.ts);
+  // the node role itself needs no autoscaling actions.
 
   // Screenshots/reports exchange with the workload bucket only.
   nodegroupRole.addToPrincipalPolicy(

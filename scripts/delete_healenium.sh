@@ -22,7 +22,6 @@ stacks=(
     "S3"
     "HelmDeployments"
     "Network"
-    "NodeGroup"
     "DB"
     "BastionHost"
     "EKS"
