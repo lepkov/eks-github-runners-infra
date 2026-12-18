@@ -13,18 +13,17 @@ metadata:
     argocd.argoproj.io/sync-wave: '20'
 spec:
   project: default
-  source:
-    repoURL: https://charts.sentinelone.com
-    chart: s1-agent
-    targetRevision: '26.3.1'
-    helm:
-      valueFiles:
-        - $values/helm/values/sentinelone.yaml
-        - $values/helm/values/sentinelone.local.yaml
-      parameters:
-        - name: configuration.cluster.name
-          value: eks
   sources:
+    - repoURL: https://charts.sentinelone.com
+      chart: s1-agent
+      targetRevision: '26.3.1'
+      helm:
+        valueFiles:
+          - $values/helm/values/sentinelone.yaml
+          - $values/helm/values/sentinelone.local.yaml
+        parameters:
+          - name: configuration.cluster.name
+            value: eks
     - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
       targetRevision: main
       ref: values

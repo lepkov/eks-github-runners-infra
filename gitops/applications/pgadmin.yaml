@@ -12,15 +12,14 @@ metadata:
     argocd.argoproj.io/sync-wave: '30'
 spec:
   project: default
-  source:
-    repoURL: https://helm.runix.net
-    chart: pgadmin4
-    targetRevision: '1.72.0'
-    helm:
-      valueFiles:
-        - $values/helm/values/pgadmin.yaml
-        - $values/helm/values/pgadmin.local.yaml
   sources:
+    - repoURL: https://helm.runix.net
+      chart: pgadmin4
+      targetRevision: '1.72.0'
+      helm:
+        valueFiles:
+          - $values/helm/values/pgadmin.yaml
+          - $values/helm/values/pgadmin.local.yaml
     - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
       targetRevision: main
       ref: values

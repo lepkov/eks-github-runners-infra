@@ -34,14 +34,13 @@ spec:
         argocd.argoproj.io/sync-wave: '{{ .wave }}'
     spec:
       project: default
-      source:
-        repoURL: '{{ .repoURL }}'
-        chart: '{{ .chart }}'
-        targetRevision: '{{ .version }}'
-        helm:
-          valueFiles:
-            - $values/{{ .valuesFile }}
       sources:
+        - repoURL: '{{ .repoURL }}'
+          chart: '{{ .chart }}'
+          targetRevision: '{{ .version }}'
+          helm:
+            valueFiles:
+              - $values/{{ .valuesFile }}
         - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
           targetRevision: main
           ref: values

@@ -27,15 +27,14 @@ metadata:
     argocd-image-updater.argoproj.io/imitator.helm.image-tag: imitator.tag
 spec:
   project: default
-  source:
-    repoURL: https://healenium.github.io/kubernetes
-    chart: healenium
-    targetRevision: '2.1.9'
-    helm:
-      valueFiles:
-        - $values/helm/values/healenium.yaml
-        - $values/helm/values/healenium.local.yaml
   sources:
+    - repoURL: https://healenium.github.io/kubernetes
+      chart: healenium
+      targetRevision: '2.1.9'
+      helm:
+        valueFiles:
+          - $values/helm/values/healenium.yaml
+          - $values/helm/values/healenium.local.yaml
     - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
       targetRevision: main
       ref: values

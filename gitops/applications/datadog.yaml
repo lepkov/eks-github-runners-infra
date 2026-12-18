@@ -12,14 +12,13 @@ metadata:
     argocd.argoproj.io/sync-wave: '20'
 spec:
   project: default
-  source:
-    repoURL: https://helm.datadoghq.com
-    chart: datadog
-    targetRevision: '3.286.1'
-    helm:
-      valueFiles:
-        - $values/helm/values/datadog.yaml
   sources:
+    - repoURL: https://helm.datadoghq.com
+      chart: datadog
+      targetRevision: '3.286.1'
+      helm:
+        valueFiles:
+          - $values/helm/values/datadog.yaml
     - repoURL: https://github.com/lepkov/eks-github-runners-infra.git
       targetRevision: main
       ref: values
