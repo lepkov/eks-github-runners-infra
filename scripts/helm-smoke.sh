@@ -50,13 +50,25 @@ smoke cert-manager jetstack/cert-manager v1.21.3 helm/values/cert-manager.yaml
 smoke aws-load-balancer-controller eks/aws-load-balancer-controller 3.8.0 helm/values/lb-controller.yaml \
   --set clusterName=eks --set region=eu-west-1 --set vpcId=vpc-0123456789abcdef0
 smoke datadog datadog/datadog 3.286.1 helm/values/datadog.yaml
-smoke healenium healenium/healenium 2.1.9 helm/values/healenium.yaml \
+# Workaround: upstream healenium.github.io/kubernetes/index.yaml declares a stale
+# digest (cdaca10a...) for healenium-2.1.9.tgz. Fetch the release tarball directly
+# and verify its pinned SHA-256 instead of bypassing integrity checks.
+HEALENIUM_TGZ="$TMPDIR_SMOKE/healenium-2.1.9.tgz"
+HEALENIUM_SHA256="fd28a34010738c7cd814a4f6a0842dad4a53dc95c35cdd3c8618de3e6763f881"
+echo "== healenium (healenium-2.1.9.tgz -f helm/values/healenium.yaml) =="
+curl -fsSL -o "$HEALENIUM_TGZ" \
+  "https://github.com/healenium/kubernetes/releases/download/healenium-2.1.9/healenium-2.1.9.tgz"
+echo "${HEALENIUM_SHA256}  ${HEALENIUM_TGZ}" | sha256sum --check
+helm template healenium "$HEALENIUM_TGZ" -f helm/values/healenium.yaml \
   --set postgresql.endpoint.address=db.example.com \
   --set postgresql.endpoint.port=5432 \
   --set postgresql.endpoint.user=healenium_user \
   --set postgresql.endpoint.dbName=healenium \
   --set postgresql.endpoint.schema=healenium \
-  --set postgresql.endpoint.password=smoke
+  --set postgresql.endpoint.password=smoke > "$TMPDIR_SMOKE/healenium.yaml"
+if command -v kubeconform >/dev/null; then
+  kubeconform -strict -summary "$TMPDIR_SMOKE/healenium.yaml"
+fi
 smoke selenium-grid selenium/selenium-grid 0.66.0 helm/values/selenium-grid.yaml
 smoke pgadmin pgadmin/pgadmin4 1.72.0 helm/values/pgadmin.yaml \
   --set env.email=smoke@example.com --set env.password=smoke
