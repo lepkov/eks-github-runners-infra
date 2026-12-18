@@ -70,7 +70,7 @@ jobs:
           docker run --rm -v "$PWD:/repo" bridgecrew/checkov:3.4.15 \
             --directory /repo/cdk.out --framework cloudformation \
             --output cli 2>&1 | tee checkov.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: security-reports
           path: |
