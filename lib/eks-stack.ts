@@ -72,7 +72,13 @@ export class EksStack extends Stack {
       clusterName: 'eks',
       // Control-plane logs to CloudWatch (log groups are DESTROY-on-delete via
       // the aspect in bin/deploy.ts). Closes cdk-nag AwsSolutions-EKS2.
-      clusterLogging: [ClusterLoggingTypes.API, ClusterLoggingTypes.AUDIT, ClusterLoggingTypes.AUTHENTICATOR],
+      clusterLogging: [
+        ClusterLoggingTypes.API,
+        ClusterLoggingTypes.AUDIT,
+        ClusterLoggingTypes.AUTHENTICATOR,
+        ClusterLoggingTypes.CONTROLLER_MANAGER,
+        ClusterLoggingTypes.SCHEDULER,
+      ],
       endpointAccess: EndpointAccess.PRIVATE, // access to cluster from outside
       vpcSubnets: [{ subnetType: SubnetType.PRIVATE_WITH_EGRESS }], // where control node lives
       placeClusterHandlerInVpc: true, // the cluster handler functions will be placed in the private
